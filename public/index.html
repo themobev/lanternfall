@@ -83,6 +83,15 @@ p{margin:6px 0;max-width:60ch}
 #levelup.live .panel{pointer-events:auto;margin:auto auto 0;max-width:660px;padding:5px 10px 7px;opacity:.95}
 #levelup.live h2{font-size:15px;margin:0 0 4px;padding:0} #levelup.live #lusub,#levelup.live .row,#levelup.live .card>div:not(.top):not(.tag){display:none}
 #levelup.live .cards{margin:0;gap:6px} #levelup.live .card{min-height:0;padding:5px 7px;gap:2px} #levelup.live .card b{font-size:15px} #levelup.live .card img{width:18px;height:18px} #levelup.live .card .tag{font-size:14px}
+#xhair{position:fixed;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;pointer-events:none;z-index:6;display:none;--r:0}
+body.duel #xhair{display:block} body.duel canvas#game{cursor:none}
+#xhair i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#fff3c4 calc(var(--r)*1turn),rgba(255,243,196,.16) 0);-webkit-mask:radial-gradient(circle,transparent 12px,#000 12.5px,#000 15px,transparent 15.5px);mask:radial-gradient(circle,transparent 12px,#000 12.5px,#000 15px,transparent 15.5px)}
+#xhair b{position:absolute;left:16px;top:16px;width:4px;height:4px;background:#fff3c4;box-shadow:0 0 0 1px #060b0a}
+#xhair.rdy i{background:#f4b740;filter:drop-shadow(0 0 3px #f4b740)} #xhair.hit b{background:#ff5ad6;box-shadow:0 0 0 1px #060b0a,-7px -7px 0 0 #ff5ad6,7px -7px 0 0 #ff5ad6,-7px 7px 0 0 #ff5ad6,7px 7px 0 0 #ff5ad6}
+#hud.duel #xpbar,#hud.duel #hudright>span,#hud.duel #hudrow>div:first-child{visibility:hidden}
+#over.duel h3,#over.duel .blist,#over.duel .dealt{display:none}
+.vsheroes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.vsheroes button{font-size:17px;padding:6px 4px} .vsheroes button.sel{border-color:var(--amber);color:var(--amber)}
 .lbnote{font-size:16px;color:var(--dim);margin:0 0 8px}
 .runs{font-size:17px;color:var(--dim);margin-top:8px;font-variant-numeric:tabular-nums}
 .dread{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin-top:12px;padding:8px;background:var(--night);border:2px solid var(--bog2)}
@@ -207,7 +216,7 @@ p{margin:6px 0;max-width:60ch}
         <div class="dread"><div><b id="dreadlbl">Dread 0</b><small id="dreadfx"></small></div><button id="dreadminus" type="button" aria-label="Lower Dread">-</button><button id="dreadplus" type="button" aria-label="Raise Dread">+</button></div>
         <div class="startrow">
           <button class="primary" id="startbtn" type="button">Light the lantern</button>
-          <button id="vsbtn" type="button" class="hidden">VS mode</button>
+          <button id="vsbtn" type="button">Duel</button>
           <span class="dim" id="best"></span>
         </div>
         <p class="dim">Move with WASD, arrow keys, or drag on a touch screen. Space or a double click dashes. Esc pauses. M mutes. Merchants and healing wells show on the minimap once you have found them.</p>
@@ -267,14 +276,16 @@ p{margin:6px 0;max-width:60ch}
 </div>
 
 <div id="vsq" class="screen hidden">
-  <div class="panel" style="max-width:480px">
-    <h2>VS mode</h2>
-    <p id="vsmsg">Looking for an opponent…</p>
-    <p class="dim">A duel, first to 5. Your rifle fires by itself every 2 seconds at your cursor, and two hits put a lantern out. Rocks stop bullets. Grab power-ups for speed, health or regeneration. Space or a double click dashes.</p>
+  <div class="panel" style="max-width:520px">
+    <h2>Duel</h2>
+    <p class="dim">One on one, first to 5. Your rifle fires by itself every 2 seconds at your cursor, and two hits put a lantern out. Rocks stop bullets. Grab power-ups for speed, health or regeneration. Space or a double click dashes.</p>
+    <div class="vsheroes" id="vsheroes"></div>
     <p class="dim" id="vshero"></p>
-    <div class="row"><button id="vscancel" type="button">Cancel</button></div>
+    <p id="vsmsg"></p>
+    <div class="row"><button class="primary" id="vsfind" type="button">Find an opponent</button><button id="vsbotbtn" type="button">Practice against a bot</button><button id="vscancel" type="button">Close</button></div>
   </div>
 </div>
+<div id="xhair"><i></i><b></b></div>
 
 <div id="over" class="screen hidden">
   <div class="panel" style="max-width:640px">
@@ -524,7 +535,7 @@ for(const k in ET)ET[k].tiers=[0,150,265,45].map(deg=>ET[k].spr.map(s=>hueSpr(s,
 /* ---------- game state ---------- */
 let G=null,state='title',FAST=false;
 /* VS mode: the other player lives in G.en as a 'pvp' entity so every weapon can target and hit them */
-const VS={on:false,ch:null,pc:null,rp:null,out:0,dealt:0,name:'',hero:0,role:'',pick:false,pickT:0,last:0,ghost:null,res:null,me:0,them:0,seed:1,fireT:0,safeT:0,spdT:0,regT:0,puT:0,puN:0},VSWIN=5,VSDMG=50;
+const VS={on:false,ch:null,pc:null,rp:null,out:0,dealt:0,name:'',hero:0,role:'',pick:false,pickT:0,last:0,ghost:null,res:null,me:0,them:0,seed:1,fireT:0,safeT:0,spdT:0,regT:0,puT:0,puN:0,bot:null,kick:0,rkick:0,aim:0,wasBot:false},VSWIN=5,VSDMG=50;
 const mouse={x:0,y:0,has:false};
 const keys={};const joy={x:0,y:0,on:false,ox:0,oy:0,id:-1};
 function newGame(){
@@ -826,6 +837,7 @@ function draw(){
     if(e.type==='gazer'&&e.st){if(e.st===1){ctx.fillStyle='rgba(255,106,85,.85)';ctx.beginPath();const ph=REDUCED?0:(G.t*30|0)%10;for(let q=8;q<230;q++)if((q+10-ph)%10<5)ctx.rect(Math.round(e.x+e.dx*q),Math.round(e.y+e.dy*q),1,1);ctx.fill();}else{for(let q=6;q<230;q+=2){ctx.fillStyle='#e2553e';ctx.fillRect((e.x+e.dx*q|0)-1,(e.y+e.dy*q|0)-1,4,4);}ctx.fillStyle='#fff3c4';for(let q=6;q<230;q+=2)ctx.fillRect(e.x+e.dx*q|0,e.y+e.dy*q|0,2,2);}}
     if(e.elite||e.boss){const w=e.boss?30:14,x=Math.round(e.x-w/2),y=Math.round(e.y-hh-5);ctx.fillStyle=K;ctx.fillRect(x-1,y-1,w+2,4);ctx.fillStyle=e.boss?'#e2553e':'#f4b740';ctx.fillRect(x,y,Math.max(0,w*e.hp/e.mhp)|0,2);}
   }
+  if(VS.rp){const e=VS.rp;vsGun(e.x,e.y,e.aim||0,VS.rkick,'#ffb0e6');if(state!=='title')vsGun(p.x,p.y,VS.aim,VS.kick,'#e8f0ea');}
   // player health, and the dash recharge under it
   {const x=Math.round(p.x)-7,y=Math.round(p.y)+9;ctx.fillStyle=K;ctx.fillRect(x-1,y-1,16,4);ctx.fillStyle=p.hp/p.mhp<.3?'#e2553e':'#6fae4c';ctx.fillRect(x,y,Math.ceil(14*Math.min(1,p.hp/p.mhp)),2);
     if(p.hp>p.mhp){ctx.fillStyle='#fff3c4';ctx.fillRect(x,y,Math.ceil(14*Math.min(1,p.hp/p.mhp-1)),2);}
@@ -1019,7 +1031,7 @@ function gameOver(){
   buildList($('oblist'));dealtList($('odealt'));$('bossbar').classList.add('hidden');$('hud').classList.add('hidden');$('levelup').classList.add('hidden');$('merchant').classList.add('hidden');$('over').classList.remove('hidden');
 }
 function start(){
-  if(!VS.on){VS.res=null;VS.rp=null;VS.ghost=null;}VS.pick=false;$('levelup').classList.remove('live');
+  if(!VS.on){VS.res=null;VS.rp=null;VS.ghost=null;}vsUi(VS.on);$('over').classList.remove('duel');VS.pick=false;$('levelup').classList.remove('live');
   initAudio();if(AC&&AC.state==='suspended')AC.resume().catch(()=>{});
   newGame();buildHud();for(const k in hud)delete hud[k];
   for(const id of['title','over','pause','levelup','merchant'])$(id).classList.add('hidden');
@@ -1027,7 +1039,7 @@ function start(){
   if(G.pending>0)openLevel();
 }
 function toTitle(){
-  vsClose(VS.on);VS.res=null;$('levelup').classList.remove('live');save();state='title';newGame();
+  vsClose(VS.on&&!VS.bot);vsUi(false);VS.res=null;$('levelup').classList.remove('live');save();state='title';newGame();
   for(const id of['over','pause','levelup','merchant','hud','bossbar'])$(id).classList.add('hidden');
   renderTitle();$('title').classList.remove('hidden');
 }
@@ -1051,7 +1063,8 @@ function renderTitle(){
 $('dreadminus').addEventListener('click',()=>{META.dread=Math.max(0,(META.dread|0)-1);save();newGame();renderTitle();});
 $('dreadplus').addEventListener('click',()=>{META.dread=(META.dread|0)+1;save();newGame();renderTitle();});
 $('leavebtn').addEventListener('click',closeShop);
-$('startbtn').addEventListener('click',start);$('againbtn').addEventListener('click',()=>VS.res?vsQueue():start());$('vsbtn').addEventListener('click',()=>vsQueue());$('vscancel').addEventListener('click',()=>{vsRun++;vsClose(true);$('vsq').classList.add('hidden');});$('campbtn').addEventListener('click',toTitle);
+$('startbtn').addEventListener('click',start);$('againbtn').addEventListener('click',()=>VS.res?(VS.wasBot?vsBot():vsQueue()):start());$('vsbtn').addEventListener('click',()=>vsLobby());$('vsfind').addEventListener('click',()=>vsQueue());$('vsbotbtn').addEventListener('click',()=>vsBot());
+$('vscancel').addEventListener('click',()=>{const searching=$('vscancel').textContent==='Cancel';vsRun++;vsClose(searching);vsBusy(false);$('vsmsg').textContent='';if(!searching)$('vsq').classList.add('hidden');});$('campbtn').addEventListener('click',toTitle);
 $('resumebtn').addEventListener('click',resume);$('pausebtn').addEventListener('click',pause);
 $('quitbtn').addEventListener('click',()=>{$('pause').classList.add('hidden');gameOver();});
 $('fxrange').addEventListener('input',e=>{META.fx=e.target.value/100;save();syncSet();});
@@ -1074,7 +1087,8 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;if(state==='play')pause();});
 let lastDown=0,lastDX=0,lastDY=0;
-addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){mouse.x=e.clientX;mouse.y=e.clientY;mouse.has=true;}});
+const XH=$('xhair');
+addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){mouse.x=e.clientX;mouse.y=e.clientY;mouse.has=true;XH.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';}});
 cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;
   if(e.timeStamp-lastDown<320&&Math.hypot(e.clientX-lastDX,e.clientY-lastDY)<40&&G){const wx=Math.round(G.p.x)-(W>>1)+e.clientX/SCALE,wy=Math.round(G.p.y)-(H>>1)+e.clientY/SCALE;dash(wx-G.p.x,wy-G.p.y);lastDown=0;}else{lastDown=e.timeStamp;lastDX=e.clientX;lastDY=e.clientY;}
   joy.on=true;joy.id=e.pointerId;joy.ox=e.clientX;joy.oy=e.clientY;joy.x=joy.y=0;try{cv.setPointerCapture(e.pointerId);}catch(_){}});
@@ -1187,17 +1201,17 @@ async function vsCall(body){const r=await fetch(VS_API,{method:'POST',headers:{'
 function vsClose(leave){
   VS.on=false;VS.pick=false;
   try{if(VS.ch){VS.ch.onclose=null;VS.ch.onmessage=null;VS.ch.close();}}catch(e){}try{if(VS.pc)VS.pc.close();}catch(e){}
-  VS.ch=VS.pc=null;VS.rp=null;VS.ghost=null;if(leave&&LBW&&META.pid)vsCall({op:'leave'}).catch(()=>{});
+  VS.ch=VS.pc=null;VS.rp=null;VS.ghost=null;VS.bot=null;if(leave&&LBW&&META.pid)vsCall({op:'leave'}).catch(()=>{});
 }
 async function vsQueue(){
   if(!LBW)return;
-  if(!META.name||!META.pid){LB.note='Enter a name here first, then start VS mode.';lbRender();$('lbname').focus();return;}
-  const run=++vsRun;vsClose(false);$('over').classList.add('hidden');$('vsmsg').textContent='Looking for an opponent…';$('vshero').textContent='You are '+HEROES[META.hero].name+': '+['faster bullets','slowly heals on its own','moves 12% faster','reloads in 1.7 seconds'][META.hero]+'. Change bearer on the camp screen.';$('vsq').classList.remove('hidden');
+  if(!META.name||!META.pid){$('vsmsg').textContent='Enter a name in the leaderboard box on the camp screen first.';return;}
+  const run=++vsRun;vsClose(false);$('over').classList.add('hidden');vsLobby();vsBusy(true);$('vsmsg').textContent='Looking for an opponent…';
   try{
     let m=null,first=true;
     while(run===vsRun){m=await vsCall({op:'queue',name:META.name,hero:META.hero,fresh:first});first=false;if(m.room)break;await vsWait(2000);}
     if(run!==vsRun)return;
-    VS.role=m.role==='offer'?'offer':'answer';VS.name=String((m.peer&&m.peer.name)||'Opponent').slice(0,20);VS.hero=lbNum(m.peer&&m.peer.hero,HEROES.length-1);VS.rlv=0;{let hsh=7;for(const c of String(m.room))hsh=Math.imul(hsh,31)+c.charCodeAt(0)|0;VS.seed=hsh||1;}
+    VS.role=m.role==='offer'?'offer':'answer';VS.name=String((m.peer&&m.peer.name)||'Opponent').slice(0,20);VS.hero=lbNum(m.peer&&m.peer.hero,HEROES.length-1);VS.rlv=0;VS.wasBot=false;VS.bot=null;{let hsh=7;for(const c of String(m.room))hsh=Math.imul(hsh,31)+c.charCodeAt(0)|0;VS.seed=hsh||1;}
     $('vsmsg').textContent='Found '+VS.name+'. Connecting…';
     const pc=VS.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
     const ready=new Promise((res,rej)=>{const hook=ch=>{VS.ch=ch;ch.onopen=()=>res();ch.onmessage=e=>vsMsg(e.data);ch.onclose=()=>vsLost();if(ch.readyState==='open')res();};
@@ -1210,55 +1224,106 @@ async function vsQueue(){
     await ready;if(run!==vsRun)return;
     vsCall({op:'leave'}).catch(()=>{});
     $('vsq').classList.add('hidden');VS.on=true;VS.res=null;VS.out=0;VS.dealt=0;VS.last=performance.now();start();toast('First to '+VSWIN+' against '+VS.name);
-  }catch(e){if(run!==vsRun)return;vsClose(true);$('vsmsg').textContent=e&&e.status===404?'VS mode is not set up on this site.':'Could not connect to the other player. Some networks block direct connections. Cancel and try again.';}
+  }catch(e){if(run!==vsRun)return;vsClose(true);vsBusy(false);$('vsmsg').textContent=e&&e.status===404?'VS mode is not set up on this site.':'Could not connect to the other player. Some networks block direct connections. Try again.';}
+}
+function vsUi(on){document.body.classList.toggle('duel',!!on);$('hud').classList.toggle('duel',!!on);}
+function vsBusy(b){$('vsfind').disabled=b||!LBW;$('vsbotbtn').disabled=b;$('vscancel').textContent=b?'Cancel':'Close';for(const x of $('vsheroes').children)x.disabled=b;}
+function vsLobby(){
+  const el=$('vsheroes');el.textContent='';HEROES.forEach((h,i)=>{const b=document.createElement('button');b.type='button';b.textContent=h.name;b.className=i===META.hero?'sel':'';b.addEventListener('click',()=>{META.hero=i;save();newGame();renderTitle();vsLobby();});el.append(b);});
+  $('vshero').textContent=HEROES[META.hero].name+': '+['faster bullets','slowly heals on its own','moves 12% faster','reloads in 1.7 seconds'][META.hero]+'.';
+  $('over').classList.add('hidden');$('vsq').classList.remove('hidden');vsBusy(false);if(!LBW)$('vsmsg').textContent='Online duels need the website version. The bot works anywhere.';
+}
+function vsBot(){
+  vsRun++;vsClose(false);initAudio();VS.role='offer';VS.name='Bot';VS.hero=Math.random()*HEROES.length|0;VS.seed=(Math.random()*2e9|0)||1;VS.wasBot=true;
+  VS.bot={hp:100,fireT:2.4,safeT:1.5,spdT:0,regT:0,strafe:1,turnT:0,wx:0,wy:0,wpT:0,dashCd:2};
+  for(const id of['vsq','over'])$(id).classList.add('hidden');VS.on=true;VS.res=null;start();toast('First to '+VSWIN+' against the bot');
 }
 function vsMsg(raw){
   let m;try{m=JSON.parse(raw);}catch(e){return;}if(!VS.on||!m||typeof m!=='object')return;VS.last=performance.now();
   const fin=(...a)=>a.every(v=>typeof v==='number'&&isFinite(v));
   if(m.k==='s'){const e=VS.rp;if(!e)return;
-    if(fin(m.x,m.y)){if(m.x<e.tx-.5)e.left=true;else if(m.x>e.tx+.5)e.left=false;if(Math.hypot(m.x-e.tx,m.y-e.ty)>.5)e.walk++;e.tx=clamp(m.x,-B,B);e.ty=clamp(m.y,-B,B);if(Math.hypot(e.tx-e.x,e.ty-e.y)>120){e.x=e.tx;e.y=e.ty;}}
-    e.rhp=clamp(+m.h||0,0,2);}
-  else if(m.k==='b'){if(fin(m.x,m.y,m.vx,m.vy)&&G.vb.length<40){const sp=Math.hypot(m.vx,m.vy)||1,c=Math.min(1,520/sp);G.vb.push({x:clamp(m.x,-B,B),y:clamp(m.y,-B,B),vx:m.vx*c,vy:m.vy*c,life:1.6,mine:false,dead:false});sfx('shoot');}}
+    if(fin(m.x,m.y)){if(Math.hypot(m.x-e.tx,m.y-e.ty)>.5)e.walk++;e.tx=clamp(m.x,-B,B);e.ty=clamp(m.y,-B,B);if(Math.hypot(e.tx-e.x,e.ty-e.y)>120){e.x=e.tx;e.y=e.ty;}}
+    if(fin(m.a)){e.aim=m.a;e.left=Math.cos(m.a)<0;}
+    const h=clamp(+m.h||0,0,2);if(h<e.rhp-.2)vsHitMark();e.rhp=h;}
+  else if(m.k==='b'){if(fin(m.x,m.y,m.vx,m.vy)&&G.vb.length<40){const sp=Math.hypot(m.vx,m.vy)||1,c=Math.min(1,800/sp);G.vb.push({x:clamp(m.x,-B,B),y:clamp(m.y,-B,B),vx:m.vx*c,vy:m.vy*c,life:1.4,mine:false,dead:false});VS.rkick=1;vsFlash(m.x,m.y,'#ff9ad6');vsBang(.6);}}
   else if(m.k==='pu'){if(fin(m.id,m.t,m.x,m.y)&&G.pu.length<12)G.pu.push({id:m.id,t:clamp(m.t|0,0,2),x:clamp(m.x,-B+10,B-10),y:clamp(m.y,-B+10,B-10),dead:false});}
   else if(m.k==='pg'){for(const u of G.pu)if(u.id===m.id)u.dead=true;}
-  else if(m.k==='dead'){VS.me++;sfx('boom');if(VS.me>=VSWIN)vsFinish(true);else toast('You took down '+VS.name+'.  '+VS.me+' : '+VS.them);}
+  else if(m.k==='dead')vsScored();
 }
 function vsSend(o){try{if(VS.ch&&VS.ch.readyState==='open')VS.ch.send(JSON.stringify(o));}catch(e){}}
-/* the arena: rocks and both starting points come from the room's seed, so both players build the same map */
+function vsBang(v){if(!AC||META.muted||FAST||META.vol<=0)return;tone('sawtooth',240,40,.18,.1*v);tone('square',1500,180,.05,.05*v);tone('triangle',95,38,.26,.12*v);}
+function vsFlash(x,y,col){G.fx.push({k:'ring',x:x,y:y,r:9,life:.09,max:.09,col:col});for(let i=0;i<5&&G.pt.length<300;i++)G.pt.push({x:x,y:y,vx:rnd(-60,60),vy:rnd(-60,60),life:rnd(.08,.2),col:col});}
+function vsHitMark(){const e=VS.rp;if(!e)return;e.flash=.15;num(e.x,e.y-14,VSDMG,1);puff(e.x,e.y,'#ff5ad6',10);G.shake=.12;if(AC&&!META.muted&&META.vol>0){tone('square',880,1320,.06,.07);tone('square',1320,1760,.07,.06,.05);}
+  XH.classList.add('hit');clearTimeout(vsHitMark.t);vsHitMark.t=setTimeout(()=>XH.classList.remove('hit'),160);}
+function vsScored(){VS.me++;const e=VS.rp;sfx('boom');G.freeze=.1;G.shake=.35;if(e){G.fx.push({k:'ring',x:e.x,y:e.y,r:46,life:.45,max:.45,col:'#ff5ad6'});puff(e.x,e.y,'#f4b740',16);}
+  if(VS.me>=VSWIN)vsFinish(true);else toast('You took down '+VS.name+'.  '+VS.me+' : '+VS.them);}
+/* the arena: rocks and both starting points come from the match seed, so both players build the same map */
 function vsArena(){
   const rr=seeded(VS.seed),rocks=G.rocks;
   for(let i=0,t=0;i<26&&t<600;t++){const r=9+rr()*15,x=(rr()*2-1)*(B-30),y=(rr()*2-1)*(B-30);if(rocks.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+r+26)){rocks.push({x:x,y:y,r:r});i++;}}
   let a,b,t=0;do{a=vsFree(rr);b=vsFree(rr);}while(Math.hypot(a[0]-b[0],a[1]-b[1])<430&&++t<200);
   const mine=VS.role==='offer'?a:b,theirs=VS.role==='offer'?b:a;G.p.x=mine[0];G.p.y=mine[1];
-  const e=VS.rp=vsEnt();e.x=e.tx=theirs[0];e.y=e.ty=theirs[1];G.en.push(e);
-  VS.me=VS.them=0;VS.fireT=2;VS.safeT=1.5;VS.spdT=VS.regT=0;VS.puT=4;VS.puN=0;
+  const e=VS.rp=vsEnt();e.x=e.tx=theirs[0];e.y=e.ty=theirs[1];e.aim=0;G.en.push(e);
+  VS.me=VS.them=0;VS.fireT=2;VS.safeT=1.5;VS.spdT=VS.regT=0;VS.puT=4;VS.puN=0;VS.kick=VS.rkick=0;
 }
 function vsFree(rnd01,far){for(let t=0;t<300;t++){const x=(rnd01()*2-1)*(B-40),y=(rnd01()*2-1)*(B-40);if(G.rocks.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+12)&&(!far||Math.hypot(far.x-x,far.y-y)>260))return[x,y];}return[0,0];}
 function vsAim(){const p=G.p;if(mouse.has)return Math.atan2(Math.round(p.y)-(H>>1)+mouse.y/SCALE-p.y,Math.round(p.x)-(W>>1)+mouse.x/SCALE-p.x);return VS.rp?Math.atan2(VS.rp.y-p.y,VS.rp.x-p.x):p.face;}
+function vsClear(x0,y0,x1,y1){const dx=x1-x0,dy=y1-y0,l2=dx*dx+dy*dy||1;for(const r of G.rocks){const t=clamp(((r.x-x0)*dx+(r.y-y0)*dy)/l2,0,1);if(Math.hypot(x0+dx*t-r.x,y0+dy*t-r.y)<r.r+2)return false;}return true;}
+function vsShoot(x,y,a,v,mine){const b={x:x+Math.cos(a)*11,y:y+Math.sin(a)*11,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1.4,mine:mine,dead:false};G.vb.push(b);vsFlash(b.x,b.y,mine?'#fff3c4':'#ff9ad6');return b;}
 const VSPU=['Speed boost','Health','Regeneration'];
 function vsUpdate(dt){
-  const p=G.p,h=G.hero;
+  const p=G.p,h=G.hero,bot=VS.bot,e=VS.rp;
+  VS.aim=vsAim();p.left=Math.cos(VS.aim)<0;VS.kick=Math.max(0,VS.kick-dt*7);VS.rkick=Math.max(0,VS.rkick-dt*7);
+  VS.pvx=(p.x-(VS.lpx===undefined?p.x:VS.lpx))/dt;VS.pvy=(p.y-(VS.lpy===undefined?p.y:VS.lpy))/dt;VS.lpx=p.x;VS.lpy=p.y;
   // the rifle fires by itself at the cursor
-  if(G.t>=VS.fireT){VS.fireT=G.t+(h===3?1.7:2);const a=vsAim(),v=h===0?520:440,b={x:p.x+Math.cos(a)*7,y:p.y+Math.sin(a)*7,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1.6,mine:true,dead:false};G.vb.push(b);vsSend({k:'b',x:+b.x.toFixed(1),y:+b.y.toFixed(1),vx:+b.vx.toFixed(1),vy:+b.vy.toFixed(1)});sfx('shoot');G.shake=.06;}
-  for(const b of G.vb){for(let k=0;k<3&&!b.dead;k++){b.x+=b.vx*dt/3;b.y+=b.vy*dt/3;
+  if(G.t>=VS.fireT){VS.fireT=G.t+(h===3?1.7:2);const b=vsShoot(p.x,p.y,VS.aim,h===0?780:650,true);vsSend({k:'b',x:+b.x.toFixed(1),y:+b.y.toFixed(1),vx:+b.vx.toFixed(1),vy:+b.vy.toFixed(1)});vsBang(1);VS.kick=1;G.shake=.1;}
+  if(bot)vsBotThink(dt,bot,e,p);
+  for(const b of G.vb){for(let k=0;k<5&&!b.dead;k++){b.x+=b.vx*dt/5;b.y+=b.vy*dt/5;
       if(Math.abs(b.x)>B||Math.abs(b.y)>B){b.dead=true;break;}
-      for(const r of G.rocks)if(Math.hypot(b.x-r.x,b.y-r.y)<r.r){b.dead=true;puff(b.x,b.y,'#9fb0a8',4);break;}
+      for(const r of G.rocks)if(Math.hypot(b.x-r.x,b.y-r.y)<r.r){b.dead=true;puff(b.x,b.y,'#c9d6cf',6);G.fx.push({k:'ring',x:b.x,y:b.y,r:6,life:.12,max:.12,col:'#c9d6cf'});sfx('hit');break;}
       if(b.dead)break;
-      if(b.mine){if(VS.rp&&Math.hypot(b.x-VS.rp.x,b.y-VS.rp.y)<7){b.dead=true;VS.rp.flash=.12;puff(b.x,b.y,'#ff5ad6',6);}}
-      else if(Math.hypot(b.x-p.x,b.y-p.y)<p.r+3){b.dead=true;vsTake(VSDMG);}}
+      if(b.mine){if(e&&Math.hypot(b.x-e.x,b.y-e.y)<9){b.dead=true;
+          if(bot&&G.t>=bot.safeT){bot.hp-=VSDMG;e.rhp=Math.max(0,bot.hp/100);vsHitMark();
+            if(bot.hp<=0){vsScored();if(VS.on){const q=vsFree(Math.random,p);e.x=e.tx=q[0];e.y=e.ty=q[1];bot.hp=100;e.rhp=1;bot.safeT=G.t+2;bot.fireT=G.t+1.8;bot.spdT=bot.regT=0;}}}}}
+      else if(Math.hypot(b.x-p.x,b.y-p.y)<9){b.dead=true;vsTake(VSDMG);}}
     b.life-=dt;if(b.life<=0)b.dead=true;}
   // power-ups: the host places them, either player can take one
   if(VS.role==='offer'&&G.t>=VS.puT){VS.puT=G.t+6;if(G.pu.length<5){const q=vsFree(Math.random),u={id:++VS.puN,t:Math.random()*3|0,x:Math.round(q[0]),y:Math.round(q[1]),dead:false};G.pu.push(u);vsSend({k:'pu',id:u.id,t:u.t,x:u.x,y:u.y});}}
   for(const u of G.pu)if(!u.dead&&Math.hypot(u.x-p.x,u.y-p.y)<11){u.dead=true;vsSend({k:'pg',id:u.id});sfx('pick');toast(VSPU[u.t]);
     if(u.t===0)VS.spdT=G.t+8;else if(u.t===1)p.hp=Math.min(p.mhp*1.5,p.hp+50);else VS.regT=G.t+8;puff(p.x,p.y,u.t===1?'#e2553e':'#63d6c1',8);}
   const reg=(G.t<VS.regT?7:0)+(h===1?2.5:0);if(reg&&p.hp<p.mhp)p.hp=Math.min(p.mhp,p.hp+reg*dt);
+  const rdy=clamp(1-(VS.fireT-G.t)/(h===3?1.7:2),0,1),rs=rdy.toFixed(2);if(VS.xr!==rs){VS.xr=rs;XH.style.setProperty('--r',rs);XH.classList.toggle('rdy',rdy>.97);}
+}
+/* a simple practice opponent: circles at mid range, heads for power-ups when hurt, leads its shots a little imperfectly */
+function vsBotThink(dt,bot,e,p){
+  const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;let mx=0,my=0;
+  bot.turnT-=dt;if(bot.turnT<=0){bot.turnT=rnd(.7,1.8);bot.strafe=R()<.5?1:-1;}
+  let goal=null;if(bot.hp<100||R()<.002)for(const u of G.pu)if(!u.dead&&(!goal||Math.hypot(u.x-e.x,u.y-e.y)<Math.hypot(goal.x-e.x,goal.y-e.y)))goal=u;
+  if(goal&&Math.hypot(goal.x-e.x,goal.y-e.y)<260){const l=Math.hypot(goal.x-e.x,goal.y-e.y)||1;mx=(goal.x-e.x)/l;my=(goal.y-e.y)/l;}
+  else{const want=d>190?1:d<110?-1:0;mx=dx/d*want*.8+-dy/d*bot.strafe;my=dy/d*want*.8+dx/d*bot.strafe;const l=Math.hypot(mx,my)||1;mx/=l;my/=l;}
+  bot.dashCd-=dt;let sp=62*(G.t<bot.spdT?1.5:1);
+  if(bot.dashCd<=0)for(const b of G.vb)if(b.mine&&Math.hypot(b.x-e.x,b.y-e.y)<120&&R()<.5){const l=Math.hypot(b.vx,b.vy)||1;mx=-b.vy/l*bot.strafe;my=b.vx/l*bot.strafe;bot.dashT=.16;bot.dashCd=2.5;bot.ddx=mx;bot.ddy=my;break;}
+  if(bot.dashT>0){bot.dashT-=dt;mx=bot.ddx;my=bot.ddy;sp=300;}
+  e.x=clamp(e.x+mx*sp*dt,-B+6,B-6);e.y=clamp(e.y+my*sp*dt,-B+6,B-6);if(Math.hypot(mx,my)>.1)e.walk+=dt*9;
+  for(const r of G.rocks){const ox=e.x-r.x,oy=e.y-r.y,od=Math.hypot(ox,oy)||1,m=r.r+5;if(od<m){e.x=r.x+ox/od*m;e.y=r.y+oy/od*m;}}
+  e.tx=e.x;e.ty=e.y;
+  const lead=d/650*rnd(.4,1),ta=Math.atan2(p.y+(VS.pvy||0)*lead-e.y,p.x+(VS.pvx||0)*lead-e.x);let da=ta-(e.aim||0);da=Math.atan2(Math.sin(da),Math.cos(da));e.aim=(e.aim||0)+da*Math.min(1,dt*6);e.left=Math.cos(e.aim)<0;
+  if(G.t>=bot.fireT){if(d<330&&vsClear(e.x,e.y,p.x,p.y)){bot.fireT=G.t+2;vsShoot(e.x,e.y,e.aim+rnd(-.11,.11),650,false);VS.rkick=1;vsBang(.6);}else bot.fireT=G.t+.25;}
+  for(const u of G.pu)if(!u.dead&&Math.hypot(u.x-e.x,u.y-e.y)<11){u.dead=true;if(u.t===0)bot.spdT=G.t+8;else if(u.t===1)bot.hp=Math.min(150,bot.hp+50);else bot.regT=G.t+8;}
+  if(G.t<bot.regT&&bot.hp<100)bot.hp=Math.min(100,bot.hp+7*dt);e.rhp=bot.hp/100;
 }
 function vsTake(d){
-  if(!VS.on||state!=='play'||G.t<VS.safeT)return;const p=G.p;p.hp-=d;G.shake=.25;sfx('hurt');num(p.x,p.y-14,d,2);
+  if(!VS.on||state!=='play'||G.t<VS.safeT)return;const p=G.p;p.hp-=d;p.inv=.5;G.shake=.3;G.freeze=.05;sfx('hurt');num(p.x,p.y-14,d,2);puff(p.x,p.y,'#e2553e',10);
   if(p.hp>0)return;
-  VS.them++;vsSend({k:'dead'});sfx('boom');puff(p.x,p.y,'#f4b740',14);
+  VS.them++;vsSend({k:'dead'});sfx('boom');puff(p.x,p.y,'#f4b740',16);G.fx.push({k:'ring',x:p.x,y:p.y,r:46,life:.45,max:.45,col:'#e2553e'});
   if(VS.them>=VSWIN){p.hp=0;vsFinish(false);return;}
-  const q=vsFree(Math.random,VS.rp);p.x=q[0];p.y=q[1];p.hp=p.mhp;p.dashT=0;VS.safeT=G.t+2;VS.fireT=G.t+1.5;VS.spdT=VS.regT=0;toast(VS.name+' took you down.  '+VS.me+' : '+VS.them);
+  const q=vsFree(Math.random,VS.rp);p.x=q[0];p.y=q[1];p.hp=p.mhp;p.dashT=0;VS.safeT=G.t+2;VS.fireT=G.t+1.5;VS.spdT=VS.regT=0;VS.lpx=VS.lpy=undefined;toast(VS.name+' took you down.  '+VS.me+' : '+VS.them);
+}
+function vsGun(x,y,a,kick,col){
+  const c=Math.cos(a),sn=Math.sin(a),k=kick*3;x=Math.round(x);y=Math.round(y)+1;
+  ctx.fillStyle=K;for(let q=2;q<=13;q++)ctx.fillRect(Math.round(x+c*(q-k))-1,Math.round(y+sn*(q-k))-1,3,3);
+  ctx.fillStyle='#5a4632';for(let q=2;q<=5;q++)ctx.fillRect(Math.round(x+c*(q-k)),Math.round(y+sn*(q-k)),2,2);
+  ctx.fillStyle=col;for(let q=6;q<=13;q++)ctx.fillRect(Math.round(x+c*(q-k)),Math.round(y+sn*(q-k)),1,1);
 }
 function vsDrawGround(){
   for(const r of G.rocks){if(Math.abs(r.x-G.p.x)>W/2+30||Math.abs(r.y-G.p.y)>H/2+30)continue;const x=Math.round(r.x),y=Math.round(r.y);
@@ -1267,20 +1332,23 @@ function vsDrawGround(){
     ds(u.t===1?SP.heart:u.t===0?SP.fly:SP.gem[1],u.x,u.y+bob);}
 }
 function vsDrawShots(cx,cy){
-  for(const b of G.vb){const l=Math.hypot(b.vx,b.vy)||1,ux=b.vx/l,uy=b.vy/l;ctx.fillStyle=b.mine?'#fff3c4':'#ff5ad6';for(let q=0;q<7;q++)ctx.fillRect(Math.round(b.x-ux*q)-(q<2?1:0),Math.round(b.y-uy*q)-(q<2?1:0),q<2?2:1,q<2?2:1);}
-  if(state!=='play')return;const p=G.p,a=vsAim(),ready=clamp(1-(VS.fireT-G.t)/2,0,1);
-  ctx.fillStyle=ready>=.98?'rgba(255,243,196,.7)':'rgba(255,243,196,.28)';for(let q=10;q<10+34*ready;q+=3)ctx.fillRect(Math.round(p.x+Math.cos(a)*q),Math.round(p.y+Math.sin(a)*q),1,1);
-  if(mouse.has){const mx=cx+(mouse.x/SCALE|0),my=cy+(mouse.y/SCALE|0);ctx.fillStyle='#fff3c4';ctx.fillRect(mx-4,my,3,1);ctx.fillRect(mx+2,my,3,1);ctx.fillRect(mx,my-4,1,3);ctx.fillRect(mx,my+2,1,3);}
+  for(const b of G.vb){const l=Math.hypot(b.vx,b.vy)||1,ux=b.vx/l,uy=b.vy/l;ctx.fillStyle=b.mine?'#fff3c4':'#ff5ad6';
+    for(let q=0;q<22;q++){ctx.globalAlpha=q<3?1:.75*(1-q/22);const z=q<3?2:1;ctx.fillRect(Math.round(b.x-ux*q)-(z>>1),Math.round(b.y-uy*q)-(z>>1),z,z);}}
+  ctx.globalAlpha=1;if(state!=='play')return;const p=G.p,a=VS.aim,rdy=G.t>=VS.fireT-.25;
+  // laser sight: runs from the muzzle until the first rock or the edge of view
+  ctx.fillStyle=rdy?'rgba(255,90,70,.75)':'rgba(255,90,70,.28)';const c=Math.cos(a),sn=Math.sin(a);
+  for(let q=16;q<230;q+=rdy?2:4){const x=p.x+c*q,y=p.y+sn*q;let hit=false;for(const r of G.rocks)if(Math.hypot(x-r.x,y-r.y)<r.r){hit=true;break;}if(hit||Math.abs(x)>B||Math.abs(y)>B)break;ctx.fillRect(Math.round(x),Math.round(y),1,1);}
   if(G.t<VS.safeT&&((G.t*10|0)&1)){ctx.fillStyle='#63d6c1';ring(p.x,p.y,9,1);}
+  if(VS.bot&&G.t<VS.bot.safeT&&((G.t*10|0)&1)){ctx.fillStyle='#63d6c1';ring(VS.rp.x,VS.rp.y,9,1);}
 }
 function vsLost(){if(VS.on&&state!=='over'&&state!=='title')vsFinish(true,VS.name+' left the match, so the win is yours.');}
 function vsFinish(won,why){
-  if(!VS.on||state==='over')return;const nm=VS.name,t=G.t|0;VS.res=won?'win':'loss';state='over';VS.pick=false;
-  $('overtitle').textContent=won?'Victory':'Defeat';$('oversub').textContent=why||(won?'You beat '+nm+' '+VS.me+' to '+VS.them+'.':nm+' beat you '+VS.them+' to '+VS.me+'.');$('againbtn').textContent='Find a new match';$('orank').textContent='';
+  if(!VS.on||state==='over')return;const nm=VS.name,t=G.t|0;VS.res=won?'win':'loss';state='over';VS.pick=false;vsUi(false);$('over').classList.add('duel');
+  $('overtitle').textContent=won?'Victory':'Defeat';$('oversub').textContent=why||(won?'You beat '+nm+' '+VS.me+' to '+VS.them+'.':nm+' beat you '+VS.them+' to '+VS.me+'.');$('againbtn').textContent=VS.wasBot?'Play the bot again':'Find a new match';$('orank').textContent='';
   const st=$('ostats');st.textContent='';
   for(const[l,v]of[['Time',lbClock(t)],['Level',G.p.lv],['Score',VS.me+' : '+VS.them]]){const d=document.createElement('div'),bb=document.createElement('b'),sp=document.createElement('span');bb.textContent=v;sp.textContent=l;d.append(bb,sp);st.append(d);}
   buildList($('oblist'));dealtList($('odealt'));for(const id of['bossbar','hud','levelup','merchant'])$(id).classList.add('hidden');$('over').classList.remove('hidden');
-  const ch=VS.ch,pc=VS.pc;VS.on=false;VS.ch=VS.pc=null;if(ch)ch.onclose=null;setTimeout(()=>{try{if(ch)ch.close();}catch(e){}try{if(pc)pc.close();}catch(e){}},600);
+  const ch=VS.ch,pc=VS.pc;VS.on=false;VS.bot=null;VS.ch=VS.pc=null;if(ch)ch.onclose=null;setTimeout(()=>{try{if(ch)ch.close();}catch(e){}try{if(pc)pc.close();}catch(e){}},600);
 }
 const VSK={bolt:0,fly:1,glaive:2,flask:3};
 setInterval(()=>{
@@ -1289,10 +1357,9 @@ setInterval(()=>{
   try{
     if(VS.ch.bufferedAmount>150000)return;
     const p=G.p;
-    VS.ch.send(JSON.stringify({k:'s',x:+p.x.toFixed(1),y:+p.y.toFixed(1),h:+(p.hp/p.mhp).toFixed(3)}));
+    VS.ch.send(JSON.stringify({k:'s',x:+p.x.toFixed(1),y:+p.y.toFixed(1),h:+(p.hp/p.mhp).toFixed(3),a:+VS.aim.toFixed(2)}));
   }catch(e){}
 },66);
-if(LBW)$('vsbtn').classList.remove('hidden');
 window.__lf={get G(){return G;},get state(){return state;},keys:keys,start:start,choose:choose,update:update,fast:v=>{FAST=v;},cards:()=>cards,openShop:openShop,tune:(a,b,c)=>{HA=a;HB=b;if(c!==undefined)WK=c;},VS:VS};
 </script>
 </body>
