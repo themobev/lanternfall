@@ -1,4 +1,4 @@
-// PLACEHOLDER input, movement and over-the-shoulder camera (to be replaced by the real one).
+// Input, movement and the over-the-shoulder camera.
 // Contract: createController(game) -> {
 //   input: { fire:boolean (trigger held), locked:boolean, keys:{} , look(dx,dy) }   // tests may write to these
 //   update(dt, me, canAct)             // applies look always; walking and dash only when canAct
@@ -6,49 +6,367 @@
 //   aimRay() -> { origin:Vector3, dir:Vector3 }   // through the centre dot
 //   addRecoil(pitch, yaw), shake(amount)
 // }
+// Optional extras (not required by anyone):
+//   sensitivity            mouse-look multiplier, default 1
+//   shoulder               +1 = camera over the right shoulder, -1 = left (read/write); swapShoulder() toggles (Q)
+//   input.dash, input.swap one-shot flags (set true to dash / swap shoulder on the next update), input.dx/dy
+//   view                   read-only snapshot of the camera rig for tests and the HUD: { head, pivot, dist, wantDist,
+//                          sideFrac, fade, radius, emote }
+//   TUNE                   the tunables below (live: changing a value takes effect immediately)
+//
+// How the camera stays out of walls. The camera is treated as a small axis-aligned cube big enough to hold the
+// near plane's corners at any rotation plus the shake offset. Each frame that cube is swept through the map along
+// a chain that starts where it is known to be free: (1) the middle of the character's head (always inside the
+// collision cylinder, so always clear), (2) sideways to the shoulder, (3) up, (4) back along the view direction.
+// Every leg stops short of whatever it touches, so the camera can never end up inside or see through geometry,
+// and the shoulder pivot cannot poke through a wall the player is leaning on. Finally the straight line from the
+// head to the camera is checked and the camera pulled in until it is clear, so the character is never hidden
+// behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { raycast, resolveCylinder } from './physics.js';
+import { moveCylinder, sweepBox } from './physics.js';
 import { lookDir } from './state.js';
+
+export const TUNE = {
+  // ---- look ----
+  SENS: 0.0022,          // radians per pixel of mouse movement at sensitivity 1
+  PITCH_MAX: 1.3,        // how far up / down you can look (radians)
+  MOUSE_SPIKE: 600,      // ignore single mouse events larger than this many pixels (browser pointer-lock glitches)
+
+  // ---- movement ----
+  ACCEL: 70,             // m/s^2 towards the wanted velocity while a direction is held (0 to walk speed in ~0.07 s)
+  DECEL: 45,             // m/s^2 when no direction is held (stop in ~0.12 s)
+  DASH_EXIT_SPEED: 1.0,  // speed carried out of a dash, as a multiple of walk speed
+  DASH_BUFFER: 0.12,     // a dash pressed this many seconds before the cooldown ends still fires
+
+  // ---- shoulder camera ----
+  FOV: 68,               // vertical field of view in degrees (null leaves the camera's own value alone)
+  DASH_FOV: 4,           // extra degrees while dashing (0 to disable)
+  DIST: 2.3,             // camera distance behind the shoulder pivot
+  SIDE: 0.6,             // shoulder pivot offset to the side of the head centre
+  UP: 0.14,              // shoulder pivot height above CFG.EYE_HEIGHT
+  SQUEEZE_LIFT: 0.3,     // extra height when a wall squeezes the side offset to nothing (keeps the dot off the head)
+  SWAP_RATE: 11,         // shoulder swap blend speed (1/s); higher is snappier
+  EASE_OUT_RATE: 5,      // how fast the camera drifts back out after being pushed in (1/s)
+  SIDE_OUT_RATE: 3.5,    // how fast the side offset recovers after being squeezed (fraction per second)
+  SKIN: 0.02,            // gap left between the camera cube and whatever it touched
+  MARGIN: 0.04,          // slack added round the near plane when sizing the camera cube
+  FADE_FAR: 1.15,        // character fully visible when the camera is at least this far from the head
+  FADE_NEAR: 0.6,        // and fully faded at this distance
+  OCCLUDE_ALPHA: 0.35,   // fade to this when the character's body is on the centre dot (only if setFade exists)
+  OCCLUDE_RADIUS: 0.3,   // how close the dot ray must pass to the character's axis to count as "on the dot"
+  HIDE_BELOW: 0.2,       // without setFade: hide the character when the fade drops below this (show again above +0.1)
+  TELEPORT: 3,           // a target that moves further than this in one frame is a teleport: snap, do not swoop
+
+  // ---- emote / spectate framing ----
+  EMOTE_DIST: 3.4,       // distance in front of the celebrating character
+  EMOTE_UP: -0.25,       // look-at height relative to CFG.EYE_HEIGHT (chest)
+  EMOTE_PITCH: -0.14,    // camera looks slightly down at them
+  EMOTE_ORBIT_START: -0.5, // radians off dead-ahead where the orbit starts
+  EMOTE_ORBIT_SPEED: 0.3,  // radians per second
+  EMOTE_BLEND: 0.7,      // seconds to swing from the shoulder view to the front view (and back)
+
+  // ---- recoil ----
+  KICK_RATE: 38,         // how sharply the kick is applied (1/s); 38 means most of it lands within ~50 ms
+  RECOVER_PITCH: 0.72,   // fraction of the vertical kick that settles back on its own (the rest is climb)
+  RECOVER_YAW: 0.5,      // same for the sideways kick
+  RECOVER_RATE: 6.5,     // settle speed (1/s); about 0.35 s to come most of the way back
+
+  // ---- shake ----
+  SHAKE_POS: 0.04,       // metres at full trauma (also reserved in the camera cube so shake cannot clip)
+  SHAKE_ROT: 0.022,      // radians at full trauma
+  SHAKE_DECAY: 2.2,      // trauma lost per second (shake(1) lasts about 0.45 s)
+  SHAKE_FREQ: 31,        // wobble speed
+};
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const expo = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export function createController(game) {
   const canvas = game.renderer.domElement, cam = game.camera;
-  const input = { fire: false, locked: false, keys: {}, dx: 0, dy: 0, dash: false, look(dx, dy) { this.dx += dx; this.dy += dy; } };
-  canvas.addEventListener('click', () => { if (game.inMatch && !input.locked) canvas.requestPointerLock(); });
-  document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; if (!input.locked) input.fire = false; });
-  document.addEventListener('mousemove', (e) => { if (input.locked) input.look(e.movementX, e.movementY); });
+
+  // ------------------------------------------------------------------ input
+  const input = {
+    fire: false, locked: false, keys: {}, dx: 0, dy: 0, dash: false, swap: false,
+    look(dx, dy) { this.dx += dx; this.dy += dy; },
+  };
+  const typing = (e) => { const t = e.target && e.target.tagName; return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT'; };
+  const release = () => { for (const k in input.keys) input.keys[k] = false; input.fire = false; input.dash = input.swap = false; input.dx = input.dy = 0; };
+
+  canvas.addEventListener('click', () => {
+    if (!game.inMatch || input.locked) return;
+    try { // raw mouse input (no OS acceleration) where the browser supports it
+      const p = canvas.requestPointerLock({ unadjustedMovement: true });
+      if (p && p.catch) p.catch(() => { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); });
+    } catch (err) { /* pointer lock unavailable */ }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    input.locked = document.pointerLockElement === canvas;
+    if (!input.locked) { input.fire = false; input.dx = input.dy = 0; }
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!input.locked) return;
+    const mx = e.movementX || 0, my = e.movementY || 0;
+    if (Math.abs(mx) > TUNE.MOUSE_SPIKE || Math.abs(my) > TUNE.MOUSE_SPIKE) return;
+    input.look(mx, my);
+  });
   canvas.addEventListener('mousedown', (e) => { if (input.locked && e.button === 0) input.fire = true; });
   document.addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; });
-  document.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; input.keys[e.code] = true; if (e.code === 'Space') { input.dash = true; e.preventDefault(); } });
+  canvas.addEventListener('contextmenu', (e) => { if (input.locked) e.preventDefault(); });
+  document.addEventListener('keydown', (e) => {
+    if (typing(e)) return;
+    if (!e.repeat) {
+      if (e.code === 'Space') input.dash = true;
+      if (e.code === 'KeyQ') input.swap = true;
+    }
+    input.keys[e.code] = true;
+    if (e.code === 'Space' && game.inMatch) e.preventDefault(); // do not scroll the page / press focused buttons
+  });
   document.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
-  const fwd = new THREE.Vector3(), pivot = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3();
-  let dashX = 0, dashZ = 0;
-  return {
-    input,
-    update(dt, me, canAct) {
-      me.yaw -= input.dx * 0.0022; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch - input.dy * 0.0022)); input.dx = input.dy = 0;
-      me.dashCd = Math.max(0, me.dashCd - dt);
-      let vx = 0, vz = 0;
-      if (canAct) {
-        const k = input.keys, f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), r = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), l = Math.hypot(f, r) || 1;
-        const s = Math.sin(me.yaw), c = Math.cos(me.yaw);
-        vx = (-s * f + c * r) / l; vz = (-c * f - s * r) / l;
-        if (input.dash && me.dashCd <= 0) { me.dashT = CFG.DASH_TIME; me.dashCd = CFG.DASH_COOLDOWN; if (f || r) { dashX = vx; dashZ = vz; } else { dashX = -s; dashZ = -c; } game.emit('dash', { who: me }); }
-        if (me.dashT > 0) { me.dashT -= dt; vx = dashX * CFG.DASH_SPEED; vz = dashZ * CFG.DASH_SPEED; } else { vx *= CFG.WALK_SPEED; vz *= CFG.WALK_SPEED; }
+  window.addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+
+  // ------------------------------------------------------------------ movement state
+  let dashX = 0, dashZ = -1, dashWant = 0;       // dash direction; seconds a buffered dash press stays valid
+  let prevSpace = false, prevQ = false;
+  let kickP = 0, kickY = 0, recP = 0, recY = 0;   // recoil still to apply; recoil still to settle back
+  let lastX = 0, lastZ = 0, haveLast = false;
+
+  function update(dt, me, canAct) {
+    const k = input.keys;
+    // A round reset teleports the player: forget recoil in flight so it does not drift the fresh view.
+    if (haveLast && (me.pos.x - lastX) ** 2 + (me.pos.z - lastZ) ** 2 > TUNE.TELEPORT * TUNE.TELEPORT) { kickP = kickY = recP = recY = 0; dashWant = 0; }
+
+    // ---- look (always) ----
+    const sens = TUNE.SENS * api.sensitivity;
+    const mp = -input.dy * sens, my = -input.dx * sens;
+    input.dx = input.dy = 0;
+    // Pulling the mouse down while the view is settling uses up the automatic settle, so the two never add up
+    // to an over-correction; likewise sideways.
+    if (mp < 0 && recP > 0) recP = Math.max(0, recP + mp);
+    if (my * recY < 0) recY = Math.abs(my) >= Math.abs(recY) ? 0 : recY + my;
+    let pitch = me.pitch + mp, yaw = me.yaw + my;
+    const ka = expo(TUNE.KICK_RATE, dt), ra = expo(TUNE.RECOVER_RATE, dt);
+    const dp = kickP * ka, dy = kickY * ka;
+    kickP -= dp; kickY -= dy; pitch += dp; yaw += dy;
+    recP += dp * TUNE.RECOVER_PITCH; recY += dy * TUNE.RECOVER_YAW;
+    const rp = recP * ra, ry = recY * ra;
+    recP -= rp; recY -= ry; pitch -= rp; yaw -= ry;
+    me.pitch = clamp(pitch, -TUNE.PITCH_MAX, TUNE.PITCH_MAX); me.yaw = yaw;
+
+    // ---- shoulder swap (Q) ----
+    const q = !!k.KeyQ;
+    if (input.swap || (q && !prevQ)) api.shoulder = -api.shoulder;
+    prevQ = q; input.swap = false;
+
+    // ---- walk and dash ----
+    me.dashCd = Math.max(0, me.dashCd - dt);
+    const space = !!k.Space;
+    if (input.dash || (space && !prevSpace)) dashWant = TUNE.DASH_BUFFER;
+    prevSpace = space; input.dash = false;
+
+    let vx = me.moveX, vz = me.moveZ;             // me.moveX/Z is the velocity state (so a spawn reset zeroes it)
+    let stepX = 0, stepZ = 0;
+    if (canAct) {
+      const f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), r = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+      const s = Math.sin(me.yaw), c = Math.cos(me.yaw), l = Math.hypot(f, r) || 1;
+      const wx = (-s * f + c * r) / l, wz = (-c * f - s * r) / l, moving = f !== 0 || r !== 0;
+      if (dashWant > 0 && me.dashCd <= 0 && me.dashT <= 0) {
+        dashWant = 0; me.dashT = CFG.DASH_TIME; me.dashCd = CFG.DASH_COOLDOWN;
+        if (moving) { dashX = wx; dashZ = wz; } else { dashX = -s; dashZ = -c; }
+        game.emit('dash', { who: me });
       }
-      input.dash = false;
-      me.pos.x += vx * dt; me.pos.z += vz * dt; resolveCylinder(game.world.colliders, me.pos);
-      me.moveX = vx; me.moveZ = vz; me.speed = Math.hypot(vx, vz);
-    },
-    updateCamera(dt, t) {
-      lookDir(t.yaw, t.pitch, fwd);
-      pivot.set(t.pos.x + Math.cos(t.yaw) * 0.55, t.pos.y + CFG.EYE_HEIGHT + 0.15, t.pos.z - Math.sin(t.yaw) * 0.55);
-      dir.copy(fwd).negate(); const h = raycast(game.world.colliders, pivot, dir, 2.6);
-      want.copy(pivot).addScaledVector(dir, Math.max(0.2, (h ? h.t : 2.6) - 0.2));
-      cam.position.copy(want); cam.rotation.set(t.pitch, t.yaw, 0, 'YXZ');
-    },
-    aimRay() { return { origin: cam.position.clone(), dir: cam.getWorldDirection(new THREE.Vector3()) }; },
-    addRecoil(pitch, yaw) { game.me.pitch += pitch; game.me.yaw += yaw; },
-    shake() {},
+      let left = dt;
+      if (me.dashT > 0) {
+        const td = Math.min(left, me.dashT);
+        stepX += dashX * CFG.DASH_SPEED * td; stepZ += dashZ * CFG.DASH_SPEED * td;
+        me.dashT -= td; left -= td;
+        vx = dashX * CFG.DASH_SPEED; vz = dashZ * CFG.DASH_SPEED;
+        if (me.dashT <= 1e-6) { me.dashT = 0; vx = dashX * CFG.WALK_SPEED * TUNE.DASH_EXIT_SPEED; vz = dashZ * CFG.WALK_SPEED * TUNE.DASH_EXIT_SPEED; }
+      }
+      if (left > 0) {
+        const tx = wx * (moving ? CFG.WALK_SPEED : 0), tz = wz * (moving ? CFG.WALK_SPEED : 0);
+        const ex = tx - vx, ez = tz - vz, e = Math.hypot(ex, ez), maxDv = (moving ? TUNE.ACCEL : TUNE.DECEL) * left;
+        if (e <= maxDv) { vx = tx; vz = tz; } else { vx += ex / e * maxDv; vz += ez / e * maxDv; }
+        stepX += vx * left; stepZ += vz * left;
+      }
+    } else { // look-only: stop where you stand
+      me.dashT = 0; dashWant = 0;
+      const sp = Math.hypot(vx, vz), drop = TUNE.DECEL * 2 * dt;
+      if (sp <= drop) { vx = vz = 0; } else { vx -= vx / sp * drop; vz -= vz / sp * drop; }
+      stepX = vx * dt; stepZ = vz * dt;
+    }
+    dashWant = Math.max(0, dashWant - dt);
+
+    const px = me.pos.x, pz = me.pos.z;
+    moveCylinder(game.world.colliders, me.pos, stepX, stepZ);
+    if (dt > 1e-5) {
+      // What actually happened this frame, so the walk animation and the network see sliding / being blocked.
+      const ax = (me.pos.x - px) / dt, az = (me.pos.z - pz) / dt;
+      me.speed = Math.hypot(ax, az);
+      if (me.dashT > 0) { me.moveX = ax; me.moveZ = az; }
+      else {
+        // Keep the intended velocity unless a wall took some of it away (then keep only what survived).
+        const blocked = Math.abs(ax * dt - stepX) > 1e-5 || Math.abs(az * dt - stepZ) > 1e-5;
+        if (blocked) { const sp = Math.hypot(vx, vz), asp = Math.hypot(ax, az); if (asp > sp && asp > 0) { vx = ax / asp * sp; vz = az / asp * sp; } else { vx = ax; vz = az; } }
+        me.moveX = vx; me.moveZ = vz;
+      }
+    }
+    lastX = me.pos.x; lastZ = me.pos.z; haveLast = true;
+  }
+
+  // ------------------------------------------------------------------ camera state
+  const head = new THREE.Vector3(), pivot = new THREE.Vector3(), camPos = new THREE.Vector3(), lastHead = new THREE.Vector3();
+  const dir = new THREE.Vector3(), tmp = new THREE.Vector3(), aimOrigin = new THREE.Vector3(), aimDir = new THREE.Vector3(0, 0, -1);
+  const RIGHT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+  let lastId = null, lastTime = -99;
+  let shoulderCur = 1;      // blended shoulder side, -1..1
+  let sideFrac = 1;         // how much of the wanted side offset is in use (squeezed by walls), eased back out
+  let liftCur = 0;          // squeeze lift in use
+  let distCur = TUNE.DIST;  // camera distance in use
+  let mix = 0, emoteT = 0;  // 0 = shoulder view, 1 = emote framing; seconds the emote has been showing
+  let fadeCur = 1, hidden = false, fadedChar = null;
+  let trauma = 0, shakeT = 0, fovCur = 0;
+  const view = { head, pivot, dist: 0, wantDist: 0, sideFrac: 1, fade: 1, radius: 0.2, emote: 0 };
+
+  function losClear(colliders, to) { // is the straight line from the head to `to` free?
+    tmp.subVectors(to, head); const len = tmp.length();
+    if (len < 1e-4) return true;
+    tmp.multiplyScalar(1 / len);
+    return sweepBox(colliders, head, tmp, len, 0.03) >= len;
+  }
+
+  function updateCamera(dt, target, spectate) {
+    const colliders = game.world.colliders;
+    head.set(target.pos.x, target.pos.y + CFG.EYE_HEIGHT, target.pos.z);
+    const emoting = !!target.emote;
+    // A new target, a respawn or coming back from the lobby: cut instead of swooping across the map.
+    const cut = target.id !== lastId || head.distanceToSquared(lastHead) > TUNE.TELEPORT * TUNE.TELEPORT || game.time - lastTime > 0.3 || game.time < lastTime;
+    lastId = target.id; lastHead.copy(head); lastTime = game.time;
+
+    // ---- blend state ----
+    if (cut) { mix = emoting ? 1 : 0; emoteT = 0; shoulderCur = api.shoulder; sideFrac = 1; liftCur = 0; trauma = 0; }
+    else mix = clamp(mix + (emoting ? dt : -dt) / TUNE.EMOTE_BLEND, 0, 1);
+    if (emoting) emoteT += dt; else if (mix === 0) emoteT = 0;
+    const e = smooth(mix);
+    shoulderCur += (api.shoulder - shoulderCur) * expo(TUNE.SWAP_RATE, dt);
+    if (Math.abs(api.shoulder - shoulderCur) < 0.002) shoulderCur = api.shoulder;
+
+    // ---- field of view and the size of the camera cube ----
+    if (TUNE.FOV) {
+      const dashing = target === game.me && target.dashT > 0 ? TUNE.DASH_FOV : 0;
+      const want = TUNE.FOV + dashing;
+      fovCur = cut || fovCur === 0 ? want : fovCur + (want - fovCur) * expo(dashing ? 30 : 8, dt);
+      if (Math.abs(fovCur - want) < 0.01) fovCur = want;
+      if (Math.abs(cam.fov - fovCur) > 1e-4) { cam.fov = fovCur; cam.updateProjectionMatrix(); }
+    }
+    // Half-size of the cube: far enough to hold the near plane's corners whichever way the camera is turned, plus
+    // shake travel and slack. Capped so that, centred on the head, it still fits inside the collision cylinder.
+    const nh = cam.near * Math.tan(cam.fov * Math.PI / 360), nw = nh * cam.aspect;
+    const radius = Math.min(Math.sqrt(cam.near * cam.near + nh * nh + nw * nw) + TUNE.MARGIN + TUNE.SHAKE_POS, CFG.PLAYER_RADIUS * 0.68);
+
+    // ---- wanted rig: shoulder view blended towards the emote framing ----
+    const yaw = target.yaw + e * (Math.PI + TUNE.EMOTE_ORBIT_START + TUNE.EMOTE_ORBIT_SPEED * emoteT);
+    const pitch = target.pitch + (TUNE.EMOTE_PITCH - target.pitch) * e;
+    const sideWant = shoulderCur * TUNE.SIDE * (1 - e);
+    const wantDist = TUNE.DIST + (TUNE.EMOTE_DIST - TUNE.DIST) * e;
+    lookDir(yaw, pitch, dir);
+    RIGHT.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+    // ---- leg 1: head centre -> sideways to the shoulder ----
+    pivot.copy(head);
+    const sideLen = Math.abs(sideWant);
+    let fAllowed = 1;
+    if (sideLen > 1e-4) {
+      tmp.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1);
+      const t = sweepBox(colliders, head, tmp, sideLen, radius);
+      const free = t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen;
+      fAllowed = free / sideLen;
+      sideFrac = cut ? fAllowed : Math.min(fAllowed, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+      pivot.addScaledVector(tmp, sideLen * sideFrac);
+    } else sideFrac = Math.min(1, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+
+    // ---- leg 2: up (or down, for the emote framing) ----
+    const liftWant = TUNE.SQUEEZE_LIFT * (1 - sideFrac) * (1 - e) * Math.abs(shoulderCur);
+    liftCur = cut ? liftWant : liftCur + (liftWant - liftCur) * expo(10, dt);
+    const upWant = TUNE.UP + (TUNE.EMOTE_UP - TUNE.UP) * e + liftCur, upLen = Math.abs(upWant);
+    if (upLen > 1e-4) {
+      const v = upWant > 0 ? UP : DOWN, t = sweepBox(colliders, pivot, v, upLen, radius);
+      pivot.addScaledVector(v, t < upLen ? Math.max(0, t - TUNE.SKIN) : upLen);
+    }
+
+    // ---- leg 3: back along the view direction ----
+    tmp.copy(dir).negate();
+    const tb = sweepBox(colliders, pivot, tmp, wantDist, radius);
+    const allowed = tb < wantDist ? Math.max(0, tb - TUNE.SKIN) : wantDist;
+    let d = cut ? allowed : Math.min(allowed, distCur + (wantDist - distCur) * expo(TUNE.EASE_OUT_RATE, dt));
+    camPos.copy(pivot).addScaledVector(dir, -d);
+    // ---- keep the character in sight: the head must see the camera ----
+    if (!losClear(colliders, camPos)) {
+      let lo = 0, hi = d;
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) * 0.5;
+        camPos.copy(pivot).addScaledVector(dir, -mid);
+        if (losClear(colliders, camPos)) lo = mid; else hi = mid;
+      }
+      d = lo; camPos.copy(pivot).addScaledVector(dir, -d);
+    }
+    distCur = d;
+
+    // ---- shake (bounded by SHAKE_POS, which the cube already allows for) ----
+    let sp = 0, sy = 0, sr = 0;
+    if (trauma > 0) {
+      shakeT += dt * TUNE.SHAKE_FREQ;
+      const a = trauma * trauma, pa = a * TUNE.SHAKE_POS * 0.57, rr = a * TUNE.SHAKE_ROT;
+      camPos.x += Math.sin(shakeT * 1.13 + 1.7) * pa; camPos.y += Math.sin(shakeT * 0.87 + 4.1) * pa; camPos.z += Math.sin(shakeT * 1.31 + 0.3) * pa;
+      sp = Math.sin(shakeT * 0.97 + 2.3) * rr; sy = Math.sin(shakeT * 1.21 + 5.2) * rr; sr = Math.sin(shakeT * 0.79 + 0.9) * rr * 0.7;
+      trauma = Math.max(0, trauma - TUNE.SHAKE_DECAY * dt);
+    }
+    cam.position.copy(camPos);
+    cam.rotation.set(pitch + sp, yaw + sy, sr, 'YXZ');
+
+    // ---- the centre-dot ray: same line as the screen centre, starting level with the character ----
+    // Starting at the shoulder pivot (known to be clear) rather than at the lens means nothing behind the
+    // character can ever be "aimed at", which would send the bullet backwards.
+    aimDir.set(0, 0, -1).applyEuler(cam.rotation);
+    aimOrigin.copy(cam.position).addScaledVector(aimDir, d);
+
+    // ---- never fill the screen with the character's back: fade or hide it when the camera is close ----
+    let alpha = smooth((cam.position.distanceTo(head) - TUNE.FADE_NEAR) / (TUNE.FADE_FAR - TUNE.FADE_NEAR));
+    const ch = game.chars && game.chars[target.id];
+    if (ch && ch.setFade && e < 0.5 && d > 0.05) {
+      // horizontal distance from the character's axis to the dot ray, where the ray passes them
+      const ox = head.x - cam.position.x, oz = head.z - cam.position.z, hl = Math.hypot(aimDir.x, aimDir.z);
+      if (hl > 0.2) {
+        const off = Math.abs(ox * aimDir.z - oz * aimDir.x) / hl;
+        const yAt = cam.position.y + aimDir.y * ((ox * aimDir.x + oz * aimDir.z) / (hl * hl));
+        if (yAt < target.pos.y + CFG.PLAYER_HEIGHT + 0.25) alpha = Math.min(alpha, TUNE.OCCLUDE_ALPHA + (1 - TUNE.OCCLUDE_ALPHA) * smooth((off - TUNE.OCCLUDE_RADIUS) / 0.2));
+      }
+    }
+    fadeCur = cut ? alpha : fadeCur + (alpha - fadeCur) * expo(alpha < fadeCur ? 30 : 9, dt);
+    if (fadedChar && fadedChar !== ch && fadedChar.setFade) fadedChar.setFade(1); // target changed: restore the other one
+    fadedChar = ch || null;
+    if (ch) {
+      if (ch.setFade) ch.setFade(fadeCur);
+      else { // no fade support: hide with a little hysteresis so it cannot flicker
+        hidden = hidden ? fadeCur < TUNE.HIDE_BELOW + 0.1 : fadeCur < TUNE.HIDE_BELOW;
+        if (hidden) ch.group.visible = false;
+      }
+    }
+
+    view.dist = d; view.wantDist = wantDist; view.sideFrac = sideFrac; view.fade = fadeCur; view.radius = radius; view.emote = e;
+  }
+
+  const api = {
+    input, TUNE, view,
+    sensitivity: 1,
+    shoulder: 1,
+    swapShoulder() { api.shoulder = -api.shoulder; },
+    update, updateCamera,
+    aimRay() { return { origin: aimOrigin.clone(), dir: aimDir.clone() }; },
+    addRecoil(pitch, yaw) { kickP += pitch || 0; kickY += yaw || 0; },
+    shake(amount = 0.5) { trauma = Math.min(1, trauma + amount); },
   };
+  return api;
 }
