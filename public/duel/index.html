@@ -9,9 +9,107 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+
+<!-- The aim point. Fixed at the exact centre of the screen; nothing ever moves it. -->
 <div id="dot" aria-hidden="true"></div>
-<div id="hud"></div>
-<div id="lobby"></div>
+
+<!-- In-match display (hud.js). Nothing here takes clicks except the menu and the result screen. -->
+<div id="hud" class="hidden">
+  <svg id="ring" viewBox="0 0 44 44" aria-hidden="true">
+    <circle class="track" cx="22" cy="22" r="17"></circle>
+    <circle class="fill" id="ring-fill" cx="22" cy="22" r="17" transform="rotate(-90 22 22)"></circle>
+  </svg>
+  <div id="hitmark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div id="hurt" aria-hidden="true"></div>
+
+  <div id="scorebar">
+    <div class="side me"><span class="name" id="sb-me"></span><span class="pips" id="pips-me"></span></div>
+    <div class="mid" id="sb-round"></div>
+    <div class="side foe"><span class="pips" id="pips-foe"></span><span class="name" id="sb-foe"></span></div>
+  </div>
+
+  <div id="banner"><div id="banner-main"></div><div id="banner-sub"></div></div>
+  <div id="watching" class="hidden"></div>
+
+  <div id="vitals">
+    <div class="row"><span class="label">Health</span><span class="hp" id="hp"></span></div>
+    <div class="row"><span class="label">Dash</span><span class="bar"><i id="dash-fill"></i></span><span class="key" id="dash-key">Space</span></div>
+  </div>
+
+  <div id="talk">
+    <div id="talk-lines"></div>
+    <input id="talk-in" class="hidden" type="text" maxlength="100" placeholder="Say something, Enter to send" autocomplete="off">
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="card">
+      <h2>Click to resume</h2>
+      <p class="dim">The duel keeps running while this is open.</p>
+      <button type="button" id="pause-resume" class="primary">Resume</button>
+      <label id="sens-row">Mouse sensitivity <span id="sens-val"></span>
+        <input type="range" id="sens" min="0.2" max="3" step="0.05" value="1"></label>
+      <label id="vol-row">Volume <span id="vol-val"></span>
+        <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
+      <label class="check" id="mute-row"><input type="checkbox" id="mute"> Mute sound</label>
+      <button type="button" id="pause-leave" class="danger">Leave the match</button>
+      <p class="keys">WASD move · mouse look · click shoot · Space dash · Q swap shoulder · Enter chat</p>
+    </div>
+  </div>
+
+  <div id="result" class="overlay hidden">
+    <div class="card">
+      <h2 id="res-title"></h2>
+      <div id="res-score"></div>
+      <p id="res-sub"></p>
+      <p id="res-note" class="dim"></p>
+      <div class="buttons">
+        <button type="button" id="res-again" class="primary">Rematch</button>
+        <button type="button" id="res-lobby">Back to the lobby</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lobby (lobby.js), shown over the drifting view of the street. -->
+<div id="lobby">
+  <div class="panel">
+    <header>
+      <h1>Dustdraw</h1>
+      <p class="tag">Two pistols, one street. First to five rounds.</p>
+    </header>
+    <div class="cols">
+      <section class="col">
+        <label class="field">Your name
+          <input id="name" type="text" maxlength="20" placeholder="Pick a name to play online" autocomplete="off" spellcheck="false"></label>
+        <div class="buttons">
+          <button type="button" id="find" class="primary">Find a match</button>
+          <button type="button" id="cancel" class="hidden">Cancel</button>
+          <button type="button" id="sandbox">Practice against the bot</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="invite" class="hidden">
+          <span id="invite-text"></span>
+          <span class="buttons"><button type="button" id="inv-yes" class="primary">Accept</button><button type="button" id="inv-no">Decline</button></span>
+        </div>
+        <h3>How to play</h3>
+        <ul class="controls">
+          <li><b>W A S D</b> move</li><li><b>Mouse</b> look</li><li><b>Click</b> shoot</li><li><b>Space</b> dash</li>
+          <li><b>Q</b> swap shoulder</li><li><b>Enter</b> chat</li><li><b>Esc</b> menu</li>
+        </ul>
+        <p class="dim small">Two hits take a round. The pistol is slow to ready, so make each shot count.</p>
+      </section>
+      <section class="col" id="hub">
+        <h3>In town</h3>
+        <div id="online" class="list"></div>
+        <h3>Saloon talk</h3>
+        <div id="chatlog" class="list"></div>
+        <input id="chatin" type="text" maxlength="140" placeholder="Say something to everyone here" autocomplete="off">
+        <h3>Wins</h3>
+        <div id="wins" class="list"></div>
+      </section>
+    </div>
+  </div>
+</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
