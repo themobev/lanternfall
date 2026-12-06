@@ -1,50 +1,263 @@
-/* content_art.js: placeholder sprites and the small set of world-space drawing helpers used by content.js.
-   Loaded after art.js. Everything here is listed in ART_TODO.md for the graphics pass.
-   All c* helpers take WORLD units; content.js draws only through them. */
-const CSP={
-  beacon:[
-    spr(["..kkkkk..",".kdddddk.",".kkdddkk.","...ksk...","...ksk...","...kSk...","...ksk...","...ksk...","..kkskk..",".ksssssk.","kssSsssSk","kkkkkkkkk"],{d:'#3a4a52',s:'#62756c',S:'#8aa0aa'}),
-    spr(["....y....","...yYy...","..yYWYy..","..oyYyo..",".kdooodk.",".kkdddkk.","...ksk...","...ksk...","...kSk...","...ksk...","...ksk...","..kkskk..",".ksssssk.","kssSsssSk","kkkkkkkkk"],{d:'#3a4a52',s:'#62756c',S:'#8aa0aa',y:'#f4b740',Y:'#fff3c4',W:'#ffffff',o:'#e2553e'})],
-  shrine:[{p:'#4a3a6a',P:'#6a5fb5',e:'#2a2230',E:'#2a2230'},{p:'#6a4fb5',P:'#b79cff',e:'#ff5a7a',E:'#fff3c4'}].map(pal=>
-    spr(["....k....","...kpk...","..kpPpk..","..kpppk..",".kppeppk.",".kpeEepk.",".kppeppk.","..kpppk..","..kpppk..",".kkpppkk.","kpppppppk","kkkkkkkkk"],pal)),
-  lair:spr(["k........","kkkkkkkk.","krrrrrrk.","krwwwwrk.","krwkwkrk.","krwwwwrk.","krrwwrrk.","krrrrrk..","krrkrk...","kkk.k....","k........","k........","kk......."],{r:'#a8321e',w:'#e8e0c8'}),
-  vault:spr(["..kkkkkkkk..",".kssssssssk.","kssSSSSSSssk","kssSkkkkSssk","kssSkyykSssk","kssSkyykSssk","kssSkkkkSssk","kssSSSSSSssk","kssssssssssk","kkkkkkkkkkkk"],{s:'#44544e',S:'#62756c',y:'#f4b740'}),
-  stone:spr(["..kkk..",".kssSk.","kssgsSk","ksgsgsk","kssgssk","ksssssk","ksssssk","kkkkkkk"],{s:'#44544e',S:'#62756c',g:'#63d6c1'}),
-  light:[{L:'#2a3a40',W:'#3a4a52',w:'#6a7a74',r:'#5a3a36',d:'#12222a'},{L:'#f4b740',W:'#ffffff',w:'#d4e3cf',r:'#a8321e',d:'#fff3c4'}].map(pal=>
-    spr(["....kkk....","...kLLLk...","..kLLWLLk..","..kLLLLLk..","..kkkkkkk..","...kwwwk...","...kwwwk...","...krrrk...","...krrrk...","..kwwwwwk..","..kwwwwwk..","..krrrrrk..","..krrrrrk..","..kwwwwwk..",".kwwwwwwwk.",".kwwwkwwwk.",".kwwkdkwwk.",".kwwkdkwwk.","kkkkkkkkkkk"],pal)),
-  seal:spr(["..kkk..",".kyyyk.","kyykyyk","kykkkyk","kyykyyk",".kyyyk.","..kkk.."],{y:'#f4b740'}),
-  widow:[
-    spr(["k..k......k..k",".k..k....k..k.","..k..kkkk..k..","...kkggggkk...","kkkkgGggGgkkkk","...kgrggrgk...","..kkggggggkk..",".k.kgGmmGgk.k.","k..kggggggk..k","...kkggggkk...","..k..kkkk..k..",".k..........k."],{g:'#6a7a3a',G:'#a8b86a',r:'#ff5a4a',m:'#2a1a12'}),
-    spr([".k..k....k..k.","k..k......k..k","..k..kkkk..k..","...kkggggkk...",".kkkgGggGgkkk.","k..kgrggrgk..k","..kkggggggkk..","k..kgGmmGgk..k",".k.kggggggk.k.","...kkggggkk...",".k...kkkk...k.","k............k"],{g:'#6a7a3a',G:'#a8b86a',r:'#ff5a4a',m:'#2a1a12'})],
-  tallow:[spr(["......yy......",".....yYYy.....",".....oYYo.....","......kk......","....kkwwkk....","...kwwwwwwk...","..kwwWwwwwwk..","..kwewwwwewk..",".kwwwwwwwwwwk.",".kwwwmmmmwwwk.","kwwWwwwwwwwwwk","kwwwwwwwwwwWwk","kwwwwwwwwwwwwk",".kwwkwwwwkwwk.","..kk.kkkk.kk.."],{w:'#e8dcb0',W:'#fff3c4',e:'#2a1a12',m:'#7a3a1e',y:'#f4b740',Y:'#fff3c4',o:'#e2553e'})],
-  heron:[spr(["....kkk.....","...kwwwkkk..","...kwewyyyk.","...kwwwkkk..","....kwk.....","....kwk.....","...kkwkk....","..kwwwwwk...",".kwwwWwwwk..",".kwwWWwwwk..",".kwwwwwwk...","..kkwwkk....","...k..k.....","...k..k.....","...k..k.....","..kk.kk....."],{w:'#9ab0c8',W:'#d4e3f0',e:'#e2553e',y:'#f4b740'})],
-  bell:[spr(["....kkkkkk....","...kbbbbbbk...","..kbbBBbbbbk..",".kbbkkkkkkbbk.",".kbkggggggkbk.",".kbkgeggegkbk.",".kbkggggggkbk.",".kbbkkkkkkbbk.","kbbbbbbbbbbbbk","kbBbbbbbbbbBbk","kkkkkkkkkkkkkk","..kddk..kddk..","..kddk..kddk..","..kkk....kkk.."],{b:'#8a6a3a',B:'#d0a85a',g:'#12303a',e:'#63d6c1',d:'#3a4a52'})],
-  keeper:[["..kb..bk..","..kk..kk.."],[".kb....bk.",".kk....kk."]].map(legs=>
-    spr(["...kkkk...","..kccccK..",".kccccccK.",".kcffffcK.",".kcfefefK.",".kcffffcK.","..kccccKky",".kccccccKl",".kccccccKl",".kccccccK."].concat(legs),{c:'#2a2a3a',K:'#15151f',f:'#0a0f0e',e:'#fff3c4',b:'#15151f',l:'#3a4a52',y:'#63d6c1'})),
-  champ:[spr(["k........k","kk.kkkk.kk",".kkrrrrkk.",".krrrrrrk.",".krwrrwrk.",".krrrrrrk.",".krrmmrrk.","..krrrrk..","..krkkrk..","..kk..kk.."],{r:'#a8321e',w:'#fff3c4',m:'#2a1a12'})],
-  mound:spr(["..kkkk..",".kddDdk.","kdDddddk","kkkkkkkk"],{d:'#3a2a22',D:'#5a4632'}),
-};
-/* relic icons: a gold-rimmed 7x7 token with a 3x3 mark */
-function relI(pat,col){const rows=["..kkk..",".kgggk.","kg"+pat.slice(0,3)+"gk","kg"+pat.slice(3,6)+"gk","kg"+pat.slice(6,9)+"gk",".kgggk.","..kkk.."].map(r=>r.replace(/x/g,'c').replace(/o/g,'d'));return spr(rows,{g:'#f4b740',c:col,d:'#1a1204'});}
-const CRI={
-  twin:relI('xoxxoxxox','#ffb07a'),bell:relI('oxoxxxxox','#7fd6e8'),lens:relI('xoxoxoxox','#ffffff'),cold:relI('oxoxxxoxo','#9ab0ff'),
-  iron:relI('xoxxxxoxo','#e2553e'),miser:relI('xxxoxooxo','#fff3c4'),still:relI('oooxxxooo','#63d6c1'),spurs:relI('xooxxooxx','#c9743a'),
-  glass:relI('oxoxoxoxo','#b6fff0'),flame:relI('oxoxxxxxx','#ff7aa8'),thorn:relI('xoxoxoxxx','#6fae4c'),thread:relI('xoooxooox','#b79cff'),
-  close:relI('oooxxxxxx','#f4b740'),lone:relI('oxooxooxo','#ffffff'),trail:relI('xxooxxoox','#e2553e'),ledger:relI('xxxxooxxx','#3fb8a4'),
-};
+'use strict';
+/* content_art.js: every picture the replayability layer adds (bosses, the champion, objective structures, boss
+   projectiles and hazards, relic icons, the seal) and the world-space helpers content.js draws its telegraphs with.
+   Loaded after art.js; same conventions as there: painters work in world units on a box centred at 0,0, the sprite
+   faces right, palettes become five-tone ramps, parts get their own outline.
+   Boss sprites are painted on a small box and always shown at three times that (like the Bog Maw), so details can be
+   a third of a unit wide. A boss has four sets of frames: plain, enraged (def._rg), Risen (def._ri) and Risen enraged.
+   Every set is: frames 0-3 the movement cycle, then the state frames listed above each painter (see LFC.frame). */
 
-/* ---- world-space helpers (the graphics pass only needs to re-implement these) ---- */
-function cViewW(){return W/2;}                 /* half the visible width in world units */
-function cViewH(){return H/2;}
-function cSpr(s,x,y,flip,sc,al){if(al!==undefined)ctx.globalAlpha=al;ds(s,x,y,flip,false,sc);if(al!==undefined)ctx.globalAlpha=1;}
-function cRing(x,y,r,col,al,dash,ph){ctx.globalAlpha=al;ctx.fillStyle=col;ring(x,y,r,r>12?2:1,dash||0,ph||0);ctx.globalAlpha=1;}
-function cDisc(x,y,r,col,al){ctx.globalAlpha=al;ctx.fillStyle=col;disc(x,y,r);ctx.globalAlpha=1;}
-/* a ring with one open arc (centre angle ga, half width gw) */
-function cArc(x,y,r,col,al,ga,gw){ctx.globalAlpha=al;ctx.fillStyle=col;const n=Math.max(12,Math.ceil(r*TAU/5));ctx.beginPath();
-  for(let i=0;i<n;i++){const a=i/n*TAU;let da=a-ga;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)<gw)continue;ctx.rect(Math.round(x+Math.cos(a)*r)-1,Math.round(y+Math.sin(a)*r)-1,3,3);}
-  ctx.fill();ctx.globalAlpha=1;}
-/* a straight beam from x,y along the unit vector dx,dy; th = thickness, step = spacing of its dots */
-function cBeam(x,y,dx,dy,from,len,th,col,al,step){ctx.globalAlpha=al;ctx.fillStyle=col;const h=th>>1;ctx.beginPath();for(let q=from;q<len;q+=step)ctx.rect(Math.round(x+dx*q)-h,Math.round(y+dy*q)-h,th,th);ctx.fill();ctx.globalAlpha=1;}
-function cBar(x,y,w,f,col){x=Math.round(x);y=Math.round(y);ctx.fillStyle=K;ctx.fillRect(x-1,y-1,w+2,4);ctx.fillStyle=col;ctx.fillRect(x,y,Math.round(w*clamp(f,0,1)),2);}
-function cNum(str,x,y,ci){drawNum(str,x,y,ci||0);}
-function cMark(x,y,col){x=Math.round(x);y=Math.round(y);ctx.fillStyle=K;ctx.fillRect(x-1,y-1,5,5);ctx.fillStyle=col;ctx.fillRect(x,y,3,3);}
+/* ---------- The Reed Widow: 22 x 18 box. Frame 4 rears up to lash. ---------- */
+function pWidow(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,atk=f===4,a=f/4*TAU,b=atk?-1.3:[0,.35,0,-.35][f&3],tl=atk?-.5:0;P.oy+=2;
+  const leg=(i,far)=>{const sx=[-1,-.42,.42,1][i],hx=-1.4+i*1.5+(far?.7:0),ph=atk?0:Math.sin(a+i*2.1+(far?Math.PI:0)),up=atk&&i>=2,
+      kx=hx+sx*5.6+(up?2:0),ky=(up?-7.6:-6+Math.abs(sx)*2.6)+b*.5+(far?.9:0),fx=up?kx+3.2+(i-2)*1.2:hx+sx*8.4+ph*1.1+(far?.6:0),fy=up?-5+(i-2)*2.6:8.2-Math.max(0,-ph)*.0-(ph>0?ph*1.2:0);
+    P.l(hx,1.6+b,kx,ky,far?1.1:1.4,c.r,far?1:2,.9);P.l(kx,ky,fx,fy,far?.8:1,c.r,far?1:3,.35);P.dot(kx,ky,1.3,1.3,c.y,far?1:2);if(!up)P.l(fx,fy,fx+sx*1.3,fy+.5,.5,c.r,far?1:2,.25);if(up)P.l(fx,fy,fx+1.2,fy+.9,.5,c.y,4,.2);};
+  P.part(()=>{for(let i=0;i<4;i++)leg(i,1);});
+  /* abdomen: a woven reed basket with cattails growing out of it */
+  P.part(()=>{for(const[x,l]of[[-7.4,4],[-5,5.4],[-2.6,3.8]]){P.l(x,-1.5+b,x-.6+tl,-1.5-l+b,.55,c.g,1);P.l(x-.6+tl,-1.2-l+b,x-.7+tl,-3.4-l+b,1.25,rg?c.e:c.y,rg?2:1);}});
+  P.part(()=>{P.e(-4.6,1.4+b,5.6,4.5,c.r);
+    P.clip(()=>{for(let k=-6;k<=6;k++){P.l(-11+k*1.9,6.5+b,-5+k*1.9,-4+b,.42,c.r,1);P.l(-5+k*1.9,6.5+b,-11+k*1.9,-4+b,.42,c.r,k&1?3:0);}
+      P.e(-4.6,5.2+b,5.4,1.5,c.r,0);P.e(-6.2,-1.9+b,2.6,.9,c.r,4);
+      if(ri){P.e(-4.4,1.8+b,1.6,1.3,c.d,0);P.e(-4.4,1.8+b,.9,.7,c.e,3);}});});
+  /* a dark veil over the head, the eyes under it */
+  P.part(()=>{P.e(3.2,1.3+b,3.5,3.1,c.d);P.p([.4,-1.2+b,2.6,-3.4+b,6,-1.6+b,6.8,1.2+b,4,-.4+b],c.d,1);
+    P.clip(()=>{P.e(4.6,2.3+b,2.3,1.9,c.d,0);
+      for(const[x,y,r]of[[3.7,1.5,.62],[5.3,1.3,.7],[4.4,2.7,.5],[5.9,2.6,.55]]){P.e(x,y+b,r+(rg?.15:0),r+(rg?.15:0),c.e,rg?4:3);P.dot(x-.15,y+b-.15,.3,.3,WR,0);}});
+    P.p([.2,-.6+b,-1.6,3.6+b,-.2,2.2+b,.6,4.4+b,1.6,1.6+b],c.d,1);});
+  P.part(()=>{P.l(5.6,3.6+b,6.9,5.3+b,.7,c.y,3,.25);P.l(4.2,3.9+b,4.9,5.6+b,.7,c.y,2,.25);});
+  P.part(()=>{for(let i=0;i<4;i++)leg(i,0);});
+  if(rg||ri)P.halo(ri?[99,240,216]:[255,90,74],rg&&ri?[90,50,24]:[60,26]);
+}
+/* ---------- The Tallow King: 20 x 20 box. Frame 4: arms up, mouth open (every cast). ---------- */
+function pTallow(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,cast=f===4,q=[0,.4,.8,.4][f&3],b=cast?-.7:q*.45,ph=f*1.7;P.oy+=2;
+  P.part(()=>{P.e(0,8.2,9+q*.4,1.7,c.w,1);P.e(-6.6,8.5,2.3,1,c.w,2);P.e(7,8.6,1.8,.8,c.w,2);P.clip(()=>{P.e(-2,8,3,.5,c.w,3);});});
+  /* far arm */
+  P.part(()=>{if(cast){P.l(-4.6,-.8+b,-8,-5.6,2.8,c.w,1,2.2);P.e(-8.2,-6.4,1.5,1.4,c.w,2);}else{P.l(-4.8,-.6+b,-7.6,4.6+b,2.8,c.w,1,2.4);P.l(-7.7,5+b,-7.7,6.8+q,1,c.w,1,.5);}});
+  P.part(()=>{P.e(0,3.6+b*.4,7.7,5.2,c.w);P.e(.3,-1.5+b,5.5,4.7,c.w);
+    P.clip(()=>{P.e(.3,1.4+b,5.2,1.4,c.w,2);P.e(-1,6.6,6,1.6,c.w,1);
+      for(const[x,y0,y1]of[[-6,1.5,5.8],[-3.4,3.4,7],[5.4,1,6.2],[3,4.4,7.4],[-.4,5,7.8]]){P.l(x,y0+b,x+.2,y1,.55,c.w,1);P.e(x+.2,y1,.75,.55,c.w,3);}
+      P.e(-2.2,-3.9+b,1.9,1,c.w,4);P.e(-4.4,2.6+b,1.2,.7,c.w,4);
+      if(rg){for(const[x,y0,y1]of[[-4.6,2.4,6.4],[-1.8,3.8,7.2],[1.6,3.2,7],[4.4,2.6,6.6],[0,5.6,7.6]]){P.l(x,y0+b,x+.3,y1,.9,c.o,3);P.l(x,y0+b+.4,x+.3,y1-.4,.4,c.y,3);}}
+      /* drooping eyes, a molten mouth */
+      for(const x of[.5,3.8]){P.e(x,-1.9+b,1.15,1.45,c.m,0);P.l(x,-.6+b,x,cast?1:.4+b+q,.5,c.m,0,.25);P.dot(x+.2,-1.8+b,.55,.55,c.o,rg?4:3);}
+      P.e(2.2,1.9+b,cast?2.3:2,cast?2:.8,c.m,0);if(cast)P.e(2.2,2.5+b,1.4,1,c.o,2);
+      for(const x of[1.2,3.1])P.l(x,1.2+b,x,(cast?3.6:2.4)+b,.4,c.w,3);});});
+  /* near arm */
+  P.part(()=>{if(cast){P.l(5,-.6+b,8.2,-5.4,3,c.w,2,2.4);P.e(8.4,-6.2,1.6,1.5,c.w);}else{P.l(5.2,-.4+b,7.8,4.4+b,3,c.w,2,2.6);P.l(7.9,4.8+b,7.9,6.4+q*1.4,1.1,c.w,2,.5);P.l(6.6,4.4+b,6.6,5.6+q,.8,c.w,3,.4);}});
+  /* the crown: a ring of candle stubs grown into the head */
+  P.part(()=>{for(const[x,h]of[[-3.4,2.2],[-1.2,3.2],[1.2,3.8],[3.6,2.6]]){P.r(x-.75,-5.2-h+b,x+.75,-4.6+b,c.w,3,.3);P.dot(x-.3,-4.6-h+b,.35,1.2,c.w,4);}
+    P.l(-4.4,-4.9+b,4.6,-4.9+b,1,c.w,2);});
+  for(const[x,h,i]of[[-3.4,2.2,0],[-1.2,3.2,1],[1.2,3.8,2],[3.6,2.6,3]]){P.dot(x,-5.5-h+b,.3,.6,KR,0);cFlame(P,x,-5.7-h+b,(cast||rg?3.3:2.5)+((f+i)&1)*.5,1,ph+i*2,c.o,c.y);}
+  P.halo(ri?[90,150,255]:[244,150,50],rg?[90,50,24]:[50,22]);
+}
+/* ---------- The Stilt Heron: 20 x 24 box. Frame 4 in the air (dive), 5 neck coiled (aim), 6 lunge, 7 wings spread (feather fan). ---------- */
+function pHeron(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,fly=f===4,coil=f===5,lun=f===6,fan=f===7,a=f/4*TAU,sn=f<4?Math.sin(a):0,
+    by=fly?-3:coil?.6:lun?.2:-1-Math.abs(sn)*.4,bx=lun?-2.5:fly?-1:-1.5,
+    hx=fly?6.2:coil?1.6:lun?5.4:4.2+sn*.5,hy=fly?1.6:coil?-7:lun?-1.4:-8.6-Math.abs(sn)*.3,
+    ba=fly?.75:coil?.05:lun?0:.12,bl=5.4,_o=(P.oy+=1,P.ox+=1),tx=hx+Math.cos(ba)*bl,ty=hy+Math.sin(ba)*bl;
+  const leg=(x,ph,far)=>{const m=c.l,t=far?0:2;if(fly||lun){const k=lun?1:.6;P.l(x+bx,by+2.6,x+bx-4.4,by+4.4*k,.8,m,t,.6);P.l(x+bx-4.4,by+4.4*k,x+bx-8,by+5*k+1,.6,m,t);return;}
+    const lift=Math.max(0,ph)*2.6,kx=x+bx-1.1-lift*.3,ky=by+6.4-lift*.6,fx=x+bx+ph*1.6,fy=11.2-lift;
+    P.l(x+bx,by+2.6,kx,ky,.85,m,t,.6);P.l(kx,ky,fx,fy,.6,m,t);P.dot(kx,ky,.95,.95,m,far?1:3);P.l(fx,fy,fx+1.9,fy+.25,.5,m,t);P.l(fx,fy,fx-1.1,fy+.2,.5,m,t);};
+  P.part(()=>leg(.9,-sn,1));
+  /* tail and far wing */
+  P.part(()=>{P.p([bx-3.6,by-1.2,bx-8.2,by+1.6,bx-7.4,by+2.6,bx-3,by+1.8],c.d,2);P.clip(()=>{P.l(bx-7.8,by+2,bx-4,by+.6,.35,c.d,0);});});
+  if(fly||fan||lun)P.part(()=>{const wy=fly?-9:fan?-8.6:-3.4,wx=fly?-4.6:fan?-6.4:-8;P.p([bx-1.6,by-1.6,bx+wx,by+wy,bx+wx-2.4,by+wy+3.4,bx+wx-1.2,by+wy+6,bx-3.4,by+1.2],c.d,1);
+    P.clip(()=>{for(let k=0;k<4;k++)P.l(bx-2.2-k*.4,by-.6,bx+wx-k*.9,by+wy+1.4+k*1.3,.35,c.d,0);});});
+  /* body */
+  P.part(()=>{P.e(bx,by,5.3,3.4,c.b);P.clip(()=>{P.e(bx+1.6,by+1.7,3.4,1.4,c.w,3);P.e(bx-1.2,by-1.9,3,1,c.b,4);});});
+  /* neck: an S from the shoulder to the head */
+  P.part(()=>{const sx=bx+4,sy=by-1.4;if(coil){cCurve(P,sx,sy,sx+3.6,sy-2.2,sx-.4,sy-4.4,2.1,1.7,c.b);cCurve(P,sx-.4,sy-4.4,sx-3.4,sy-6,hx-.6,hy+.6,1.7,1.4,c.b);}
+    else if(lun||fly)cCurve(P,sx,sy,(sx+hx)/2,(sy+hy)/2-.6,hx-.6,hy+.2,2.1,1.5,c.b);
+    else{cCurve(P,sx,sy,sx+3.2,sy-2.6,sx+.9,sy-5,2.1,1.6,c.b);cCurve(P,sx+.9,sy-5,sx-.6,sy-6.6,hx-.7,hy+.9,1.6,1.4,c.b);}
+    P.clip(()=>{P.l(sx+.4,sy+.4,sx+1.6,sy-1,.5,c.w,3);});});
+  /* near wing */
+  P.part(()=>{if(fly||fan){const wy=fly?-10.4:-10,wx=fly?-2.2:-3.6;P.p([bx+2.6,by-1.4,bx+wx+1.4,by+wy,bx+wx-2.6,by+wy+2.6,bx+wx-3.4,by+wy+5.8,bx+wx-2.2,by+wy+8.4,bx-2.4,by+1.6],c.b,2);
+      P.clip(()=>{for(let k=0;k<5;k++)P.l(bx+1.6-k*.8,by-.4,bx+wx+.6-k*1,by+wy+1.2+k*1.7,.38,c.d,1);P.p([bx+wx+1.4,by+wy,bx+wx-2.6,by+wy+2.6,bx+wx-1.6,by+wy+3.4,bx+wx+1,by+wy+1.6],c.b,4);});}
+    else{P.p([bx+3.2,by-1.5,bx-2,by-2.9,bx-6.6,by+.4+(lun?-1.6:0),bx-5.2,by+1.8,bx+1.4,by+2],c.d,2);P.clip(()=>{for(let k=0;k<4;k++)P.l(bx+1.8-k*1.6,by-1.4,bx-1-k*1.6,by+1.6,.38,c.d,0);P.l(bx+2.6,by-1.6,bx-2,by-2.7,.5,c.d,3);});}});
+  /* head: crest, eye, the long beak */
+  P.part(()=>{const cr=rg?1.6:1;P.l(hx-.8,hy-.9,hx-3.6*cr,hy-2.2*cr-(lun||fly?0:.3),.8,rg?c.e:c.d,rg?2:1,.25);P.l(hx-.9,hy-.4,hx-3.2*cr,hy-.8*cr,.7,rg?c.e:c.d,rg?1:0,.25);});
+  P.part(()=>{P.p([hx+.9,hy-.75,tx,ty-.12,tx,ty+.12,hx+.9,hy+.85],c.y,2);P.clip(()=>{P.p([hx+.9,hy-.75,tx,ty-.12,hx+.9,hy-.1],c.y,4);P.l(hx+1.4,hy+.15,tx-1,ty,.25,c.y,0);});});
+  P.part(()=>{P.e(hx,hy,1.75,1.55,c.b);P.clip(()=>{P.e(hx+.6,hy+.7,1.3,.7,c.w,3);P.l(hx-1.6,hy-.9,hx+.8,hy-1.1,.7,c.d,1);P.e(hx+.5,hy-.2,.72,.72,c.e,rg?4:3);P.dot(hx+.6,hy-.2,.36,.5,KR,0);P.dot(hx+.25,hy-.5,.26,.26,WR,0);});});
+  P.part(()=>leg(-.9,sn,0));
+  if(rg||ri)P.halo(ri?[99,240,216]:[255,90,74],rg&&ri?[80,44,20]:[54,24]);
+}
+/* ---------- The Bell Diver: 20 x 20 box. Frame 4 tolls (bell swung, clapper out), 5 arms out (cross, undertow, teleport). ---------- */
+function pBell(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,toll=f===4,cast=f===5,a=f/4*TAU,sn=f<4?Math.sin(a):0,b=f<4?-Math.abs(sn)*.5:0,tl=toll?.16:sn*.03,_o=(P.oy+=1),
+    X=(x,y)=>x+tl*(y-2),hw=y=>{const t=(y+8.6)/12.6;return t<0||t>1?0:t<.3?6.2*Math.sqrt(1-(1-t/.3)*(1-t/.3)):6.2+2.4*Math.pow((t-.3)/.7,2.2);};
+  /* boots and legs */
+  P.part(()=>{for(const sg of[-1,1]){const st=sg*sn*1.3;P.l(sg*2.8,4+b,sg*3+st,7.4,2.4,c.s,sg<0?1:2);P.r(sg*3+st-1.9,7,sg*3+st+2.4,8.9,c.d,sg<0?1:undefined,.5);}});
+  /* air hose and far arm */
+  P.part(()=>{cCurve(P,X(-2.4,-8.4),-8.4+b,-6,-12,-9.6,-8.6+sn*.5,.9,.7,c.s,1);});
+  P.part(()=>{if(cast)P.l(-5.4,-.6+b,-9,-4.4,2.4,c.s,1);else P.l(-6,-.4+b,-8.2,3.6+b-sn,2.4,c.s,1);P.e(cast?-9.2:-8.3,cast?-5:4.6+b-sn,1.5,1.4,c.d,1);});
+  /* the clapper swings out under the rim when it tolls */
+  if(toll)P.part(()=>{P.l(1,3.6+b,-3.6,7.4,.6,c.d,1);P.e(-4,7.8,1.5,1.5,c.b,1);});
+  /* the bell */
+  P.part(()=>{P.fn(-10,-9+b,10,4.6+b,(x,y)=>{const yy=y-b,w=hw(yy),xx=x-tl*(yy-2);if(!w||Math.abs(xx)>w)return 0;const u=xx/w,t=(yy+8.6)/12.6;return c.b[t>.9?(u<-.2?3:1):u<-.74?2:u<-.52?4:u<.1?3:u<.55?2:u<.85?1:0];});
+    P.clip(()=>{P.fn(-10,2.2+b,10,3+b,(x,y)=>c.b[0]);P.fn(-10,-5.6+b,10,-5+b,(x,y)=>c.b[1]);
+      /* verdigris and barnacles */
+      for(const[x,y,r]of[[-5.6,1.4,1.5],[-6.6,3.6,1.2],[5.6,3.4,1.6],[-2.6,-7,1.3],[6.6,.6,.9]].concat(ri?[[-3,2.6,2],[3.4,-5.4,1.6],[0,3.8,1.8],[-5,-3,1.6]]:[]))P.e(X(x,y),y+b,r,r*.7,c.v,x<0?3:2);
+      for(const[x,y]of[[-7,2],[6.2,2.2],[4.6,-6.2]]){P.e(X(x,y),y+b,.7,.6,c.g,3);P.dot(X(x,y),y+b,.3,.3,c.g,0);}
+      /* the window */
+      const wx=X(1.6,-1.4),wy=-1.4+b;P.e(wx,wy,3.9,3.9,c.b,0);P.e(wx,wy,3.45,3.45,c.b,4);P.e(wx,wy,2.75,2.75,c.g,0);P.e(wx-.4,wy-.5,2,1.9,c.g,1);
+      for(const sg of[-1,1]){P.e(wx+sg*1.05+.25,wy+.1,rg?.75:.62,rg?1.05:.72,c.e,rg?4:3);P.dot(wx+sg*1.05+.1,wy-.1,.26,.26,WR,0);}
+      if(rg){P.l(wx-2.6,wy-1.2,wx-1.9,wy-2,.3,c.e,4);P.l(wx-1.9,wy-2,wx-1.4,wy-1.5,.3,c.e,4);P.l(wx+1.2,wy+2.4,wx+2.1,wy+1.5,.3,c.e,3);P.l(wx+2.1,wy+1.5,wx+2.6,wy+1.7,.3,c.e,3);}
+      P.l(wx-2,wy-2,wx-1,wy-2.4,.4,WR,0);
+      for(let k=0;k<8;k++){const an=k/8*TAU+.4;P.dot(wx+Math.cos(an)*3.45,wy+Math.sin(an)*3.45,.5,.5,c.b,1);}});});
+  /* crown ring */
+  P.part(()=>{const x=X(0,-9);P.e(x,-9.1+b,1.5,1.1,c.b,2);P.clip(()=>P.e(x,-9.1+b,.7,.45,c.b,0));});
+  /* near arm with a three-fingered glove */
+  P.part(()=>{const hx_=cast?9:8.2,hy_=cast?-4.6:4.4+b+sn;if(cast)P.l(5.6,-.4+b,hx_,hy_,2.6,c.s);else P.l(6.2,-.2+b,hx_,hy_-1,2.6,c.s);P.e(hx_,hy_,1.7,1.6,c.d);P.clip(()=>{P.dot(hx_-.5,hy_+.6,.3,1.2,c.d,0);P.dot(hx_+.4,hy_+.6,.3,1.2,c.d,0);});});
+  if(rg||ri||toll)P.halo(ri?[200,230,255]:rg?[255,90,74]:[127,214,232],toll&&!rg?[40,18]:[60,26]);
+}
+/* ---------- The Marked Champion: 16 x 16 box, shown at elite scale. Frame 4: fists up before the slam. ---------- */
+function pChamp(P,c,f,s){const slam=f===4,a=f/4*TAU,sw=f<4?Math.sin(a):0,b=slam?-.8:-Math.abs(sw)*.5;
+  P.part(()=>{P.l(-2.2,4,-2.2-sw,6.4,2.6,c.R);P.l(2.2,4,2.2+sw,6.4,2.6,c.R);P.dot(-1.8-sw,7,3,1,c.R,0);P.dot(2.6+sw,7,3,1,c.R,0);});
+  P.part(()=>{if(slam){P.l(-4.4,-1.6+b,-5.6,-5.8,2.4,c.R,undefined,3);P.e(-5.7,-6.6,1.8,1.7,c.R);}else{P.l(-4.6,-1.4+b,-5.9,2.8+b+sw*.9,2.4,c.R,undefined,3.1);P.e(-6,3.9+b+sw*.9,1.8,1.7,c.R);}});
+  P.part(()=>{P.e(0,.7+b,5.3,4.9,c.r);P.clip(()=>{P.e(.8,2.6+b,3,2.3,c.r,3);P.r(-6,4.3+b,6,7,c.R,1);P.dot(.5,4.8+b,1.1,.9,c.t,2);
+      for(const[x,y]of[[-3.4,-.6],[-2.2,1.4],[-3.8,2.4]])P.l(x,y+b,x+1.3,y+b+.5,.4,c.R,0);});});
+  /* horns */
+  P.part(()=>{for(const sg of[-1,1]){cCurve(P,1.4+sg*2.2,-5+b,1.4+sg*4.6,-5.6+b,1.4+sg*4.8,-8.2+b,1.5,.3,c.t,sg<0?1:undefined,5);}});
+  P.part(()=>{P.e(1.5,-3.3+b,2.9,2.5,c.r);
+    P.clip(()=>{P.l(-.2,-4.3+b,3.9,-4+b,.7,c.R,0);P.dot(.7,-3.4+b,.9,.8,c.e,4);P.dot(2.9,-3.4+b,.9,.8,c.e,4);P.dot(1.8,-2+b,2.6,.6,c.R,0);
+      /* the brand: the lighthouse seal upside down */
+      P.p([.8,-5.6+b,2.8,-5.6+b,1.8,-4.5+b],c.e,3);});
+    P.dot(.7,-1.6+b,.7,1.4,c.t,3);P.dot(3.1,-1.6+b,.7,1.4,c.t,3);});
+  P.part(()=>{if(slam){P.l(4.8,-1.6+b,6,-5.8,2.6,c.r,undefined,3.3);P.e(6.1,-6.6,1.9,1.8,c.r);}else{P.l(4.8,-1.4+b,6,2.8+b-sw*.9,2.6,c.r,undefined,3.3);P.e(6.1,3.9+b-sw*.9,1.9,1.8,c.r);P.clip(()=>P.dot(6.3,4.6+b-sw*.9,1.9,.4,c.R,1));}});
+}
+
+/* ---------- objective structures ---------- */
+const brick=(P,x0,y0,x1,y1,m,st,rw)=>{for(let y=y0,k=0;y<y1;y+=rw,k++){P.r(x0,y,x1,y+.3,m,0);for(let x=x0+(k&1?st/2:0)+st*.5;x<x1;x+=st)P.r(x,y+.3,x+.3,y+rw,m,0);}};
+/* Dead Beacon: 16 x 30. Frame 0 cold; 1-4 burning. */
+function pBeacon(P,c,f){const lit=f>0;
+  P.part(()=>{P.r(-6.4,11.4,6.4,14.2,c.s,undefined,.7);P.r(-4.8,9,4.8,11.8,c.s,undefined,.6);
+    P.clip(()=>{P.r(-7,11.4,7,11.8,c.s,0);P.e(-4,13.6,2.6,.9,c.g,1);P.e(4.6,12,1.6,.6,c.g,2);P.dot(-2,10,.3,1.6,c.s,0);P.dot(2.4,12.6,.3,1.4,c.s,0);});});
+  P.part(()=>{P.r(-2.6,-2.6,2.6,9.2,c.s);P.clip(()=>{brick(P,-2.6,-2.6,2.6,9.2,c.s,2.6,2.2);P.r(-2.6,-2.6,-1.7,9.2,c.s,3);P.e(-1.6,8.4,1.8,1.4,c.g,2);P.e(1.8,3,1,1.6,c.g,1);});});
+  /* iron bowl on three brackets */
+  P.part(()=>{P.l(-2.4,-1,-4.6,-3.6,.8,c.i,1);P.l(2.4,-1,4.6,-3.6,.8,c.i,1);P.r(-3,-3,3,-2,c.i,1,.3);});
+  P.part(()=>{P.fn(-6.2,-6.6,6.2,-2.4,(x,y)=>{const u=x/5.8,v=(y+6.4)/3.8;return v>=0&&u*u+v*v<1?c.i[u<-.5?3:u<.25?2:1]:0;});
+    P.clip(()=>{P.e(0,-6.2,5.6,1.1,c.i,3);P.e(0,-6.1,4.6,.7,lit?c.o:c.i,lit?2:0);for(const x of[-3.6,0,3.6])P.dot(x,-3.9,.5,.5,c.i,4);});});
+  if(lit){cFlame(P,-2,-6,5+((f>>1)&1),1.5,f*1.9,c.o,c.y);cFlame(P,2.2,-6,4.2+(f&1)*1.4,1.4,f*2.6+2,c.o,c.y);cFlame(P,0,-5.8,8.2+(f&1)*1.2,2.6,f*1.6,c.o,c.y);
+    P.dot(-2.6+f,-13.4-f*.4,.5,.5,c.y,3);P.dot(2.4-f*.6,-11.6-f*.7,.4,.4,c.y,4);P.halo([244,150,50],[80,40,18]);}
+  else P.part(()=>{P.l(-2.2,-6.2,-.6,-7.6,.7,c.i,0);P.l(1.8,-6.2,.2,-7.2,.7,c.i,0);P.dot(-1.2,-6.6,.4,.4,c.s,4);},0);
+}
+/* Hush Shrine: 16 x 24. Frame 0 asleep, 1-2 awake (the eye open, runes lit), 3 silenced (cracked, after it is beaten). */
+function pShrine(P,c,f){const aw=f===1||f===2,dead=f===3,m=c.p;
+  P.part(()=>{P.r(-6.6,8.4,6.6,11.4,c.s,undefined,.7);P.r(-5,6.4,5,8.8,c.s,undefined,.5);P.clip(()=>{P.r(-7,8.4,7,8.8,c.s,0);P.e(4.4,10.8,2.2,.8,c.g,1);P.e(-5,9.2,1.4,.6,c.g,2);});});
+  /* offerings left at the foot */
+  P.part(()=>{P.r(-5.6,5,-4.4,6.6,c.w,3,.3);P.r(4.2,5.4,5.2,6.6,c.w,2,.3);P.e(2.6,6.2,1.1,.6,c.w,1);});
+  if(aw){cFlame(P,-5,5,2.2,.7,f*2,c.e,c.e);cFlame(P,4.7,5.4,1.8,.6,f*2+1,c.e,c.e);}
+  P.part(()=>{P.p([-3.8,6.8,-2.8,-7.2,0,-11,2.8,-7.2,3.8,6.8],m,2);
+    P.clip(()=>{P.p([-3.8,6.8,-2.8,-7.2,0,-11,-.9,-7,-1.4,6.8],m,3);P.p([1.5,6.8,1.1,-7,0,-11,2.8,-7.2,3.8,6.8],m,1);P.p([-2.8,-7.2,0,-11,-.9,-7],m,4);
+      P.l(-3,-6.6,3,-6.6,.4,m,0);P.l(-3.4,3.6,3.4,3.6,.4,m,0);
+      /* runes */
+      for(const[x,y,w,h]of[[-.9,-4.8,.5,1.3],[.6,-5,1.1,.5],[.5,-4.1,.5,.9],[-.6,1.3,1.4,.45],[-.9,2.2,.5,.9],[.7,2,.5,1.2],[-.2,4.6,1.6,.45],[0,5.5,.5,.9]])P.dot(x,y,w,h,aw?c.e:m,aw?4:0);
+      /* the eye */
+      if(aw){P.e(0,-1.4,2.5,1.5+(f===2?.15:0),WR,0);P.e(0,-1.4,1.25,1.4,c.e,2);P.e(0,-1.4,.5,1.1,KR,0);P.dot(-.5,-1.9,.35,.35,WR,0);P.l(-2.6,-1.4,0,-3.1,.4,m,0);P.l(0,-3.1,2.6,-1.4,.4,m,0);P.l(-2.6,-1.4,0,.3,.4,m,0);P.l(0,.3,2.6,-1.4,.4,m,0);}
+      else{P.l(-2.4,-1.6,0,-.5,.5,m,0);P.l(0,-.5,2.4,-1.6,.5,m,0);for(const x of[-1.5,0,1.5])P.dot(x,-.1+(x?-.4:0),.3,.8,m,0);}
+      if(dead){P.l(-1.6,-9,.4,-4.4,.5,KR,0);P.l(.4,-4.4,-1,-.2,.5,KR,0);P.l(-1,-.2,1.2,3.8,.5,KR,0);P.l(.4,-4.4,2.4,-3,.4,KR,0);P.e(-2.6,5.6,1.8,1.2,c.g,2);P.e(2.4,-5.4,1.2,1.6,c.g,1);}});});
+  if(aw)P.halo([183,120,255],f===2?[100,54,24]:[80,40,18]);
+}
+/* Marked Champion's lair: 18 x 24. Frames 0-1 the banner stirs; 2 torn down (after the champion dies). */
+function pLair(P,c,f){const sw=f===1?.5:0;
+  if(f===2){P.part(()=>{P.l(-5.4,9.6,-4.6,4.4,1.2,c.o);P.p([-5.2,4.6,-4.6,3.2,-4,4.6],c.o,3);});
+    P.part(()=>{P.p([-3,9.4,-1,7.4,5.6,8,7.4,10.2,4,9.6,1.6,10.6,-.6,9.6],c.r,2);P.clip(()=>{P.p([-3,9.4,-1,7.4,5.6,8,2,8.6],c.r,3);P.e(2.6,8.9,1.2,.6,c.w,1);});});
+    P.part(()=>{P.e(-6.8,10.2,1.5,1.2,c.w);P.clip(()=>{P.dot(-7.2,10.2,.6,.6,KR,0);P.dot(-6.2,10.2,.6,.6,KR,0);});P.l(5,10.8,8,10.2,.7,c.w,1);});return;}
+  /* bones heaped round the pole */
+  P.part(()=>{P.e(-5.2,10.2,2.4,1.3,c.w,1);P.e(4.6,10.4,2.6,1.2,c.w,1);P.l(-7.4,10.8,-2,9.4,.8,c.w);P.l(2,10.8,7.6,9.6,.8,c.w,3);P.l(-1,10.6,3,10.8,.7,c.w,1);});
+  P.part(()=>{P.l(-3.6,10.6,-4.4,-10.6,1.2,c.o);P.p([-5.2,-10.4,-4.5,-12,-3.7,-10.4],c.t,3);P.l(-5.4,-9,5.2,-9.6,.9,c.o,3);});
+  P.part(()=>{P.p([-3.4,-8.8,4.8,-9.2,5.2+sw,-2,4.2+sw,2.4,2.6+sw,.2,1.2+sw,4.2,-.4+sw*.6,1,-1.8,3.6,-3.2,-.4],c.r,2);
+    P.clip(()=>{P.p([-3.4,-8.8,-.4,-9,-.6+sw*.4,2,-3.2,-.4],c.r,3);P.p([3.2,-9.1,4.8,-9.2,5.2+sw,-2,4.2+sw,2.4,3.4+sw,0],c.r,1);P.l(-3.4,-7.8,5,-8.2,.5,c.r,0);
+      /* the brand: a pale skull over the seal turned upside down */
+      P.e(.9+sw*.3,-5.4,2,1.7,c.w,3);P.r(-.1+sw*.3,-4.2,1.9+sw*.3,-2.8,c.w,3);P.dot(.1+sw*.3,-5.4,.9,.9,c.r,0);P.dot(1.8+sw*.3,-5.4,.9,.9,c.r,0);P.dot(.9+sw*.3,-4.3,.4,.5,c.r,0);P.dot(.5+sw*.3,-3.1,.3,.7,c.r,0);P.dot(1.4+sw*.3,-3.1,.3,.7,c.r,0);
+      P.p([-.3+sw*.4,-1.8,2.1+sw*.4,-1.8,.9+sw*.4,-.4],c.w,2);});});
+  P.part(()=>{P.e(1.6,9.2,2.2,1.9,c.w);P.r(.4,10,2.8,11.4,c.w,1);P.clip(()=>{P.dot(.8,9.2,.9,1,KR,0);P.dot(2.5,9.2,.9,1,KR,0);P.dot(1.6,10.3,.4,.5,KR,0);P.dot(1.1,11,.3,.7,KR,0);P.dot(2.1,11,.3,.7,KR,0);});});
+  P.part(()=>{P.l(6.6,10.8,7.6,5.6,.8,c.t,2,.3);P.l(-7.4,10.6,-7.8,6.6,.8,c.t,1,.3);});
+}
+/* Drowned Vault: 26 x 20. Frame 0 shut, 1 open. */
+function pVault(P,c,f){const op=f===1;
+  P.part(()=>{P.e(0,8.4,12.6,1.5,c.q,1);P.clip(()=>{P.l(-9,8.6,-5,8.6,.4,c.q,3);P.l(5,8.9,9.4,8.9,.4,c.q,3);});},c.q[0]);
+  P.part(()=>{P.r(-10.6,-4.6,10.6,8,c.s,undefined,1.2);
+    P.clip(()=>{brick(P,-10.6,-4,10.6,8,c.s,5.2,3);P.r(-10.6,-4.6,-9.6,8,c.s,3);P.e(-8,7.4,3.4,1.5,c.g,1);P.e(8.6,6.6,2.4,1.8,c.g,2);P.e(9.6,-2.6,1.2,2,c.g,1);P.r(-10.6,6.6,10.6,8,c.s,0);});});
+  P.part(()=>{P.r(-11.8,-8.2,11.8,-4,c.s,3,1.1);P.clip(()=>{P.r(-12,-5,12,-4,c.s,1);P.e(-6,-8,3.4,.9,c.g,3);P.e(5,-7.8,2,.7,c.g,2);P.dot(0,-6.2,.3,2.6,c.s,0);P.dot(-7.6,-5.6,.3,1.8,c.s,0);});});
+  /* the round door */
+  P.part(()=>{P.e(0,1.6,5.6,5.4,c.y,1);
+    P.clip(()=>{if(op){P.e(0,1.6,4.7,4.5,KR,0);P.e(0,4.2,3.6,1.8,c.y,2);P.e(.4,4.4,2.2,1,c.y,4);P.dot(-1.6,3.2,.5,.5,WR,0);P.dot(1.8,3.6,.4,.4,WR,0);}
+      else{P.e(0,1.6,4.7,4.5,c.y);P.e(0,1.6,3.3,3.1,c.y,1);P.e(0,1.6,2.8,2.6,c.y,2);for(let k=0;k<6;k++){const a=k/6*TAU+.3;P.l(0,1.6,Math.cos(a)*2.9,1.6+Math.sin(a)*2.7,.5,c.y,0);P.dot(Math.cos(a)*4,1.6+Math.sin(a)*3.8,.5,.5,c.y,4);}
+        P.e(0,1.6,1.1,1.05,c.y,4);P.dot(0,1.8,.4,.8,KR,0);}});});
+  if(op){P.part(()=>{P.e(7.4,1.8,1.5,5.2,c.y,1);P.clip(()=>{P.e(7.1,1.8,.8,4.2,c.y,2);P.dot(7,1.8,.4,1.4,c.y,4);});});P.halo([255,200,80],[70,34,14]);}
+  else P.part(()=>{P.l(-10.4,-2.4,-5.2,-.4,.7,c.i,1);P.l(10.4,-2.4,5.2,-.4,.7,c.i,1);P.l(-10.4,6.4,-4.8,4.2,.7,c.i,1);P.l(10.4,6.4,4.8,4.2,.7,c.i,1);});
+}
+/* Keeper's Stone: 12 x 16. Two frames: the rune breathes. */
+function pKStone(P,c,f){
+  P.part(()=>{P.e(-3.4,6.4,2,1,c.s,1);P.e(3.6,6.6,1.6,.8,c.s,2);P.e(0,6.6,4.4,1.2,c.g,1);});
+  P.part(()=>{P.p([-3,6.4,-3.4,-2.4,-1.8,-6.4,1,-7,3,-4.4,3.4,6.4],c.s,2);
+    P.clip(()=>{P.p([-3,6.4,-3.4,-2.4,-1.8,-6.4,-.8,-6,-1.6,-2,-1.4,6.4],c.s,3);P.p([2,6.4,2,-3.6,1,-7,3,-4.4,3.4,6.4],c.s,1);P.p([-1.8,-6.4,1,-7,.2,-5.6,-1,-5.6],c.s,4);P.e(-2,5.6,2.2,1.4,c.g,2);P.e(2.4,1.4,1,1.6,c.g,1);
+      /* the Keepers' mark: a lamp under an arch */
+      const m=c.e,t=f?4:3;P.l(-1.2,-.4,-1.2,-2.8,.5,m,t);P.l(-1.2,-2.8,.2,-4,.5,m,t);P.l(.2,-4,1.4,-2.8,.5,m,t);P.l(1.4,-2.8,1.4,-.4,.5,m,t);P.dot(.1,-1.6,.8,.9,m,4);P.dot(.1,1.6,2.2,.45,m,t);P.dot(.1,3,.5,1.4,m,t);});});
+  P.halo([99,214,193],f?[60,26]:[40,16]);
+}
+/* The lighthouse: 36 x 66. Frame 0 dark and shut, 1 the door open, 2-3 the lamp lit. */
+function pLight(P,c,f){const op=f>=1,lit=f>=2,hw=y=>6+(y+14)*.085,W_=lit?c.w:c.W,R_=lit?c.r:c.R;
+  P.part(()=>{P.e(-9,30,7,3,c.s);P.e(8,30.4,8,2.6,c.s);P.e(0,29,11,3.6,c.s);P.clip(()=>{P.e(-6,27.6,5,1.2,c.g,2);P.e(9,29,4,1,c.g,1);P.e(0,31.6,12,1.6,c.s,0);P.l(-12,30,-8,31.6,.4,c.s,0);P.l(6,28.6,9,31,.4,c.s,0);});});
+  /* the tower: tapered, striped, shaded like a cylinder */
+  P.part(()=>{P.fn(-11,-14,11,27.4,(x,y)=>{const w=hw(y);if(Math.abs(x)>w)return 0;const u=x/w,st=Math.floor((y+14)/8.3)&1,m=st?R_:W_;return m[u<-.78?2:u<-.35?(lit?4:3):u<.15?3:u<.6?2:u<.86?1:0];});
+    P.clip(()=>{for(const y of[-5.7,2.6,10.9,19.2])P.fn(-11,y-.25,11,y+.25,()=>c.s[0]);
+      for(const[x,y]of[[-1.4,-9],[1.6,3.4],[-2,12]]){P.r(x-1.1,y-1.9,x+1.1,y+1.9,c.s,0,1);P.r(x-.7,y-1.5,x+.7,y+1.5,lit?c.y:c.d,lit?3:1,.6);}
+      P.e(-7,25,4,3,c.g,1);P.e(7.6,22,2,4,c.g,1);
+      /* the door */
+      P.r(-3.6,16.2,3.6,27.6,c.s,1,3.2);P.r(-2.8,17,2.8,27.6,op?(lit?c.y:c.d):c.o,op?(lit?3:0):2,2.6);
+      if(op){if(lit){P.r(-1.4,19,1.4,27.6,c.y,4,1.3);}else{P.r(-2.8,24,2.8,27.6,c.d,1);P.dot(0,21.4,1,1.6,c.e,3);}}
+      else{for(const x of[-1,1])P.r(x-.2,17,x+.2,27.6,c.o,0);P.r(-2.8,20.6,2.8,21.2,c.i,1);P.r(-2.8,24.6,2.8,25.2,c.i,1);P.dot(1.8,22.8,.7,.7,c.i,4);}});});
+  /* gallery */
+  P.part(()=>{P.r(-9,-16.6,9,-14,c.i,undefined,.5);for(let x=-8.4;x<=8.4;x+=2.4)P.r(x-.3,-19.4,x+.3,-16.4,c.i,x<0?3:1);P.r(-9.2,-20,9.2,-19.2,c.i,3,.3);});
+  /* lamp room */
+  P.part(()=>{P.r(-5.2,-26,5.2,-16.6,lit?c.y:c.d,lit?3:1,.4);
+    P.clip(()=>{if(lit){P.e(0,-21.4,3.6+(f&1)*.5,3.8,c.y,4);P.e(0,-21.4,2,2.4,WR,0);}else{P.r(-5.2,-26,-2,-16.6,c.d,2);P.l(-4.2,-24.6,-2.6,-18.6,.5,c.d,3);P.e(0,-20.6,1.6,2.2,c.d,0);}
+      for(const x of[-5,-1.7,1.7,5])P.r(x-.3,-26,x+.3,-16.6,c.i,x<0?2:0);P.r(-5.2,-21.6,5.2,-21.1,c.i,1);});});
+  P.part(()=>{P.p([-7,-25.6,0,-31.4,7,-25.6],R_,2);P.clip(()=>{P.p([-7,-25.6,0,-31.4,-1.6,-25.6],R_,3);P.p([3,-25.6,0,-31.4,7,-25.6],R_,1);});P.r(-7.4,-26.4,7.4,-25.4,c.i,2,.3);P.e(0,-31.8,.9,.9,c.i,3);P.l(0,-32.4,0,-33,.4,c.i,2);});
+  if(lit)P.halo([255,210,120],[70,36,16]);
+}
+/* churned mud where a boss is under the ground: 22 x 10, two frames */
+function pMound(P,c,f){const q=f?.5:0;
+  P.part(()=>{P.e(0,2.6,9.6,2.2,c.m,1);P.e(-.6,.6-q*.4,6.6+q,3.4,c.m);P.e(5.4,2.2,3,1.6,c.m);P.e(-6,2.4,2.6,1.5,c.m);
+    P.clip(()=>{P.e(-1.6,-1.2-q*.4,3.4,1.2,c.m,3);P.e(-2.4,-1.6-q*.4,1.4,.5,c.m,4);P.l(-.6,-2.6,1.6,.6,.5,c.m,0);P.l(1.6,.6,.4,3,.5,c.m,0);P.l(1.6,.6,4,1.4,.4,c.m,0);P.e(4,3.2,2,.7,c.m,0);});});
+  P.part(()=>{P.l(-4.6,-.6,-5.6-q,-3.6,.6,c.g,2,.25);P.l(3.6,-1,4.8+q,-3.8,.6,c.g,1,.25);P.e(-8.4+q,-1.4-q,.7,.6,c.m,2);P.e(8+q,-.4-q*2,.6,.5,c.m,1);});
+}
+/* thicket of sharpened reeds (the Widow's pools): 9 x 11, two shapes */
+function pThorn(P,c,f){const S=f?[[-2.6,-2.4,-1],[-.2,-4.6,.3],[2.4,-1.6,1.2]]:[[-2,-3.6,-.8],[.6,-2.4,.2],[2.8,-4.2,.9],[-3.4,-.6,-1.4]];
+  P.part(()=>{for(const[x,top,ln]of S){P.l(x,4.8,x+ln,top,1.2,c.r,2,.3);P.l(x-.2,4.8,x+ln*.6-.1,top*.4+2,.4,c.r,4,.2);}P.e(0,4.8,3.8,.9,c.r,0);},c.r[0]);
+}
+/* boss projectiles: 8 x 8 */
+function pBurr(P,c,f){const a0=f?.4:0;P.part(()=>{for(let k=0;k<8;k++){const a=a0+k/8*TAU;P.l(0,0,Math.cos(a)*3.2,Math.sin(a)*3.2,1,c.r,k&1?3:2,.2);}P.e(0,0,1.9,1.9,c.r);P.clip(()=>{P.e(-.4,-.4,.9,.9,c.e,3);P.dot(-.5,-.5,.4,.4,WR,0);});},c.r[0]);P.halo([255,120,90],[110,50]);}
+function pWax(P,c,f){const r=2.2+(f&1)*.25;P.part(()=>{P.p([-1.2,-1,0,-3.6,1.2,-1],c.w,3);P.e(0,.6,r,r,c.w);P.clip(()=>{P.e(.2,1,r*.62,r*.62,c.o,3);P.e(.2,1.1,r*.3,r*.3,c.y,4);P.dot(-.8,-.6,.5,.5,WR,0);});},c.o[0]);P.halo([255,170,70],[130,70,30]);}
+function pFeather(P,c,f){const a=f/16*TAU,dx=Math.cos(a),dy=Math.sin(a),nx=-dy,ny=dx;
+  P.part(()=>{P.p([dx*3.6,dy*3.6,-dx*1+nx*1.6,-dy*1+ny*1.6,-dx*3.4+nx*1,-dy*3.4+ny*1,-dx*2.6,-dy*2.6,-dx*3.4-nx*1,-dy*3.4-ny*1,-dx*1-nx*1.6,-dy*1-ny*1.6],c.b,3);
+    P.clip(()=>{P.l(-dx*3,-dy*3,dx*3.4,dy*3.4,.45,c.b,0);P.p([dx*3.6,dy*3.6,-dx*1+nx*1.6,-dy*1+ny*1.6,-dx*.4,-dy*.4],c.b,4);P.dot(dx*2.9,dy*2.9,.8,.8,c.e,4);});},c.b[0]);
+  P.halo([150,200,255],[120,55]);}
+function pBubble(P,c,f){const r=2.5+(f&1)*.3;P.part(()=>{P.e(0,0,r,r,c.g,2);P.clip(()=>{P.e(.2,.3,r*.72,r*.72,c.g,0);P.e(.3,.4,r*.34,r*.34,c.g,4);P.l(-r*.55,-r*.2,-r*.1,-r*.62,.5,WR,0);});},c.g[1]);P.halo([127,230,232],[140,70,28]);}
+function pMote(P,c,f){P.part(()=>{cFlame(P,0,3,6.2+(f&1)*.6,2.4,f*2.2,c.v,c.v);P.e(0,1,1.1,1.1,WR,0);},c.v[0]);P.halo([190,150,255],[130,64,26]);}
+
+/* ---------- sprite table ---------- */
+/* a boss: four cycle frames + ex state frames, in four sets (see the top of this file) */
+function bossSet(w,h,p,def,risen,ex,fps){const mk=(d,o)=>{const a=anim(w,h,p,Object.assign({},d,o),4,ex);a.fps=fps;return a;},a=mk(def,{});a.rage=mk(def,{_rg:1});
+  if(risen){a.risen=mk(risen,{_ri:1});a.risen.rage=mk(risen,{_ri:1,_rg:1});}return a;}
+const KEEPER={c:'#2c2c40',K:'#161622',f:'#06080c',e:'#fff3c4',b:'#1a1a24',l:'#3a4a52',w:'#3c3a44',d:'#1c1c26',g:'#63d6c1',_k:9};
+const CSP={
+  widow:bossSet(28,24,pWidow,{r:'#9a9a52',y:'#8a5a34',g:'#5d7a3a',d:'#3a2c40',e:'#ff5a4a'},{r:'#c9d2c0',y:'#6f8a8a',g:'#4a7a78',d:'#16323a',e:'#63f0d8'},1,6),
+  tallow:bossSet(20,24,pTallow,{w:'#e8dcb0',m:'#2a1410',o:'#e2553e',y:'#f4b740'},{w:'#5c5a6c',m:'#0a0c14',o:'#3a6adf',y:'#9ad0ff'},1,4),
+  heron:bossSet(26,28,pHeron,{b:'#8fa6c0',d:'#4f6484',w:'#dfe8f0',y:'#f4b740',l:'#c9a25a',e:'#e2553e'},{b:'#414a62',d:'#232a3c',w:'#8a96ac',y:'#d4dcd0',l:'#8a9a98',e:'#63f0d8'},4,6),
+  bell:bossSet(22,22,pBell,{b:'#b8863a',s:'#6a5a4a',d:'#3a4046',g:'#12303a',e:'#63d6c1',v:'#4fae90'},{b:'#5f9a84',s:'#3f5a56',d:'#22302e',g:'#0c1c22',e:'#fff3c4',v:'#b8e0c8'},2,5),
+  keeper:bossSet(20,20,pHero,KEEPER,null,1,6),
+  champ:anim(16,16,pChamp,{r:'#b83a26',R:'#7a2418',t:'#e8e0c8',e:'#ffb040'},4,1),
+  beacon:anim(16,30,pBeacon,{s:'#6a7d74',g:'#3d6a3a',i:'#3a4450',o:'#e2553e',y:'#f4b740'},5),
+  shrine:[0,1,2,3].map(f=>psp(16,24,pShrine,[{p:'#5a4f7c',s:'#56606a',g:'#3d6a3a',w:'#b9b8a0',e:'#ff5a7a'},{p:'#7a5fc4',s:'#56606a',g:'#3d6a3a',w:'#e8e0c8',e:'#ff5a7a'},{p:'#59606a',s:'#4c565c',g:'#3d6a3a',w:'#8a8a7a',e:'#ff5a7a'}][f===3?2:f?1:0],f)),
+  lair:anim(18,24,pLair,{o:'#6a4a2a',r:'#a8321e',w:'#d8d0b8',t:'#b9b8a0'},3),
+  vault:anim(26,20,pVault,{s:'#5c6e68',g:'#3d6a3a',y:'#c9963a',i:'#2a3036',q:'#1f4a52'},2),
+  stone:anim(12,16,pKStone,{s:'#66786f',g:'#3d6a3a',e:'#63d6c1'},2),
+  light:anim(36,66,pLight,{s:'#5a6c64',g:'#3d6a3a',w:'#e8e0d0',r:'#b83a2e',W:'#76847f',R:'#6a3c3a',i:'#3a4450',d:'#16303a',y:'#f4c050',o:'#6a4a2a',e:'#fff3c4'},4),
+  mound:anim(22,10,pMound,{m:'#4a3a28',g:'#5d7a3a'},2),
+  thorn:anim(9,11,pThorn,{r:'#8a9a4a'},2),
+  burr:anim(8,8,pBurr,{r:'#8a7a3a',e:'#ff5a4a'},2),wax:anim(8,8,pWax,{w:'#f0e2b0',o:'#e2653e',y:'#ffd24a'},2),feather:anim(9,9,pFeather,{b:'#a8c0e0',e:'#ff5a4a'},16),
+  bubble:anim(8,8,pBubble,{g:'#4fd0d0'},2),mote:anim(8,9,pMote,{v:'#8a5fd0'},2),
+};
+CSP.keeper.lit=CSP.keeper.rage;CSP.keeper.mid=anim(20,20,pHero,Object.assign({},KEEPER,{_ph:1}),4,1);CSP.keeper.mid.fps=6;CSP.champ.fps=6;

@@ -16,10 +16,10 @@ function save(){try{localStorage.setItem('lanternfall.v1',JSON.stringify(META));
 
 /* ---------- definitions ---------- */
 const HEROES=[
-  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage',might:1.15,spr:heroSpr('#b8552f','#8a3a1e')},
-  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health',hp:40,spr:heroSpr('#4f7d46','#36592f')},
-  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed',spd:1.12,spr:heroSpr('#6a5fb5','#463f80')},
-  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks',cd:.88,spr:heroSpr('#3f8fa8','#2a6478')},
+  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage',might:1.15,spr:heroSpr('#b8552f','#8a3a1e',0,{h:'#6a4a2a'})},
+  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health',hp:40,spr:heroSpr('#4f7d46','#36592f',1,{h:'#d8b860',s:'#c4d2cc'})},
+  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed',spd:1.12,spr:heroSpr('#6a5fb5','#463f80',2,{m:'#efe8ff'})},
+  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks',cd:.88,spr:heroSpr('#3f8fa8','#2a6478',3,{h:'#2a3566'})},
 ];
 const big=v=>v>=1000?fmt(v):v>=20?''+Math.round(v):v.toFixed(1);
 const WG=1.03,wd=(b,L)=>b*(1+.2*(L-1))*Math.pow(WG,L-1);
@@ -423,7 +423,7 @@ function draw(){
   for(const e of list){
     if(e===p){const hs=HEROES[G.hero].spr,mv=p.walk!==lastWalk;let s;
       if(hs.walk)s=mv?hs.walk[(p.walk*1.15|0)%hs.walk.length]:hs.idle[REDUCED?0:(T*3|0)%13===0?3:[0,0,1,1,2,2,1,1][(T*3|0)&7]];else s=hs[(p.walk|0)%hs.length];
-      ds(s,p.x,p.y,p.left,p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
+      ds(s,p.x,p.y-1,p.left,p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
     const s=enemyFrame(e,T),hh=s.h*e.sc/2;
     if(e.elite||e.boss){const g=e.boss&&e.rage?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.6:.55+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
     ds(s,e.x,e.y-e.air,p.x<e.x,e.flash>(e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4?9:.04),e.sc);

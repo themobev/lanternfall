@@ -121,6 +121,15 @@ PP.halo=function(rgb,al){const pw=this.pw,ph=this.ph,b=this.b;let fr=new Uint8Ar
     for(let j=0;j<ph;j++)for(let i=0;i<pw;i++){const k=j*pw+i;if(fr[k])continue;if((i>0&&fr[k-1])||(i<pw-1&&fr[k+1])||(j>0&&fr[k-pw])||(j<ph-1&&fr[k+pw])){nx[k]=1;b[k]=col;}}fr=nx;}};
 const rot=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 
+/* a flame with its base at x,y: h tall, w half-wide; co outer ramp, ci inner ramp */
+function cFlame(P,x,y,h,w,ph,co,ci){P.fn(x-w-1,y-h,x+w+1,y+.2,(X,Y)=>{const t=(Y-(y-h))/h;if(t<0||t>1)return 0;
+  const wd=w*(t>.68?Math.sqrt(Math.max(0,1-((t-.68)/.32)*((t-.68)/.32))):Math.pow(t/.68,1.3)),xx=Math.abs(X-x-Math.sin(ph+t*3)*w*.35*(1-t));
+  return xx>wd?0:xx<wd*.35&&t>.55?ci[4]:xx<wd*.68&&t>.3?ci[2]:co[2];});}
+/* a chain of round segments along a quadratic curve (necks, hoses, tails) */
+function cCurve(P,x0,y0,x1,y1,x2,y2,w0,w1,m,t,n){n=n||8;let px=x0,py=y0;for(let i=1;i<=n;i++){const u=i/n,v=1-u,x=v*v*x0+2*v*u*x1+u*u*x2,y=v*v*y0+2*v*u*y1+u*u*y2;
+  P.l(px,py,x,y,w0+(w1-w0)*(i-1)/n,m,t,w0+(w1-w0)*u);px=x;py=y;}}
+
+
 /* ---------- sprite registry ----------
    A sprite is painted the first time it is drawn at the current density and kept as up to four small canvases
    (facing right / left, normal / white flash). Whole-canvas blits of small images are the fastest path there is. */
@@ -176,25 +185,44 @@ function disc(x,y,r){
 }
 
 /* ---------- painters: characters ---------- */
-/* hero frames: 0-3 idle (3 is a blink), 4-9 walk cycle. Sprite faces right; lantern hangs in front. */
-function pHero(P,c,f){
-  const walk=f>=4,a=walk?(f-4)/6*TAU:0,sn=Math.sin(a),b=walk?-Math.abs(sn)*.8:(f===1||f===2?.4:0),
-    lf=sn*2,la=walk?Math.max(0,Math.cos(a))*1.2:0,lb=walk?Math.max(0,-Math.cos(a))*1.2:0,sw=walk?Math.sin(a-.9)*.7:(f===2?.3:f===3?.15:0);
-  P.part(()=>{P.p([-2.4,-1.4+b,-5-sw,5.2,-4.4-sw,6.8,-1.6-sw*.5,6.2,.6,6.4,2,0+b],c.K,1);P.clip(()=>{P.p([-2.4,-1.4+b,-4.2-sw,5,-3-sw,6.2,-1,1+b],c.K,2);});});
+/* hero frames: 0-3 idle (3 is a blink), 4-9 walk cycle. Sprite faces right; lantern hangs in front. The box is 20 x 20
+   with the feet where they were on the old 20 x 18 box, so draw heroes one unit higher than their position.
+   def._k picks the bearer: 0 Wick (lampwright's brimmed hat, scarf), 1 Bryn (straw hat, sickle on the back), 2 Oda (moth
+   antennae, ruff, eye-spots on the cape), 3 Sel (bent storm hat, forked rod), 9 the First Bearer (boss: frames 0-3 walk, 4 lantern raised). */
+function pHero(P,c,f,s){
+  const kd=s.def._k|0,kp=kd===9,cast=kp&&f===4,walk=kp?f<4:f>=4,a=walk?(kp?f/4:(f-4)/6)*TAU:0,sn=Math.sin(a),b=walk?-Math.abs(sn)*.8:(f===1||f===2?.4:0),
+    lf=sn*2,la=walk?Math.max(0,Math.cos(a))*1.2:0,lb=walk?Math.max(0,-Math.cos(a))*1.2:0,sw=walk?Math.sin(a-.9)*.7:(f===2?.3:f===3?.15:0),rg=s.def._rg,lt=s.def._ph||rg;
+  P.oy+=1;
+  if(kd===1)P.part(()=>{P.l(-2.6,3.4+b,-5,-3.4+b,.8,c.w);cCurve(P,-5,-3.2+b,-9,-4.6+b,-6.4,-8.8+b,1.5,.3,c.s,3,6);P.clip(()=>cCurve(P,-5.2,-3.6+b,-8.6,-4.8+b,-6.4,-8.6+b,.5,.2,c.s,4,6));});
+  P.part(()=>{if(kp){P.p([-2.4,-1.4+b,-6-sw,4.6,-6.4-sw,8.4,-4.8-sw,6.6,-3.8-sw,8.6,-2.6-sw*.5,6.6,-1.4,8.2,.6,6.4,2,0+b],c.K,1);P.clip(()=>{P.p([-2.4,-1.4+b,-5-sw,5,-3.6-sw,6.4,-1,1+b],c.K,2);});}
+    else{P.p([-2.4,-1.4+b,-5-sw,5.2,-4.4-sw,6.8,-1.6-sw*.5,6.2,.6,6.4,2,0+b],c.K,1);P.clip(()=>{P.p([-2.4,-1.4+b,-4.2-sw,5,-3-sw,6.2,-1,1+b],c.K,2);
+      if(kd===2){P.e(-3.5-sw*.8,3.6,1.15,1.15,c.m,3);P.e(-3.5-sw*.8,3.6,.5,.5,c.K,0);P.dot(-2.2-sw*.5,5.4,.6,.6,c.m,2);}});}});
+  if(kd===0)P.part(()=>{P.l(-1.6,-.4+b,-5.4-sw*1.6,.4+b+sw,1.3,c.l,2,.7);P.l(-1.8,.2+b,-4.4-sw,2.4+b,1.1,c.l,1,.5);});
   P.part(()=>{P.l(-1.1,3.6+b*.4,-1.1-lf,7.1-lb,1.9,c.b,1);P.dot(-.7-lf,7.5-lb,2.6,1.1,c.b,0);});
   P.part(()=>{P.l(1.1,3.6+b*.4,1.1+lf,7.1-la,1.9,c.b);P.dot(1.5+lf,7.5-la,2.6,1.1,c.b,1);});
-  P.part(()=>{P.e(0,1.5+b,3.3,3.7,c.c);P.clip(()=>{P.r(-4,3.1+b,4,4,c.b,1);P.dot(.6,3.55+b,.9,.9,c.l,3);P.p([-3.4,-1+b,-1.2,5.4+b,-3.6,5.4+b],c.K,1);});});
-  P.part(()=>{P.l(5.4,3.4+b,6.2,-6.4+b,.8,c.w);P.l(6.2,-6.4+b,7.8,-6.6+b,.8,c.w);});
-  P.part(()=>{P.r(6.7+sw*.5,-5+b,9+sw*.5,-1.6+b,c.d,1,.4);P.clip(()=>{P.r(7.1+sw*.5,-4.3+b,8.6+sw*.5,-2.3+b,c.l,3);P.dot(7.85+sw*.5,-3.3+b,.7,1.1,WR,0);});});
-  P.dot(7.85+sw*.25,-5.6+b,.5,.9,c.d,1);
-  P.part(()=>{P.l(1.8,-.2+b,5,2.2+b,1.9,c.c);P.e(5.4,2.5+b,1,1,c.f);});
-  P.part(()=>{P.p([-2.6,-5.6+b,-5.2,-7.4+b-sw*.5,-3.6,-3.6+b],c.K,2);P.e(0,-3.7+b,3.9,3.7,c.c);
+  P.part(()=>{P.e(0,1.5+b,3.3,3.7,c.c);P.clip(()=>{P.r(-4,3.1+b,4,4,c.b,1);P.dot(.6,3.55+b,.9,.9,c.l,3);P.p([-3.4,-1+b,-1.2,5.4+b,-3.6,5.4+b],c.K,1);
+    if(kd===0){P.r(-1.6,3.9+b,.2,5.4+b,c.h,2,.3);}if(kd===3)P.p([.4,-.4+b,-.6,1.4+b,.3,1.4+b,-.3,2.9+b,1.5,.9+b,.6,.9+b,1.2,-.4+b],c.l,3);});});
+  /* lantern on its pole (the Bearer lifts it to cast) */
+  const py=cast?-3:0,lx=sw*.5;
+  P.part(()=>{P.l(5.4,3.4+b,6.2,-6.4+b+py,.8,c.w);P.l(6.2,-6.4+b+py,7.8,-6.6+b+py,.8,c.w);if(kd===3){P.l(6.2,-6.4+b,5.2,-8.4+b,.7,c.w,3,.3);P.l(6.2,-6.4+b,7.2,-8.6+b,.7,c.w,3,.3);}});
+  P.part(()=>{P.r(6.7+lx,-5+b+py,9+lx,-1.6+b+py,c.d,1,.4);P.clip(()=>{P.r(7.1+lx,-4.3+b+py,8.6+lx,-2.3+b+py,c.l,kp&&!lt?1:3);if(!kp||lt)P.dot(7.85+lx,-3.3+b+py,.7,1.1,WR,0);else{P.dot(7.6+lx,-3.7+b+py,.4,.4,c.g,4);P.l(7.2+lx,-2.6+b+py,8.4+lx,-4+b+py,.25,c.d,0);}});});
+  P.dot(7.85+sw*.25,-5.6+b+py,.5,.9,c.d,1);
+  P.part(()=>{P.l(1.8,-.2+b,5,2.2+b+py*.6,1.9,c.c);P.e(5.4,2.5+b+py*.6,1,1,c.f,kp?1:undefined);});
+  if(kd===2)P.part(()=>{for(const x of[-2.4,-.8,.8,2.3])P.e(x,-.5+b+(x>0?.2:0),1.05,.85,c.m);});
+  P.part(()=>{if(kd===2||kd===9)P.p([-2.6,-5.6+b,-5.2,-7.4+b-sw*.5,-3.6,-3.6+b],c.K,2);P.e(0,-3.7+b,3.9,3.7,c.c);
     P.clip(()=>{P.e(1.2,-3.1+b,2.8,2.5,c.f);P.e(1.2,-5.9+b,3.4,1.5,c.K,1);
-      if(f===3){P.dot(.7,-2.9+b,1,.5,c.e,0);P.dot(2.8,-2.9+b,1,.5,c.e,0);}else{P.dot(.7,-3+b,.8,1.4,c.e,0);P.dot(2.8,-3+b,.8,1.4,c.e,0);}
-      P.dot(1.8,-1.3+b,1,.4,c.e,2);});
+      if(kp){for(const x of[.7,2.8]){P.dot(x,-3+b,.9,rg?1.5:1.1,c.e,rg?2:4);P.dot(x,-3.2+b,.4,.4,WR,0);}}
+      else{if(f===3){P.dot(.7,-2.9+b,1,.5,c.e,0);P.dot(2.8,-2.9+b,1,.5,c.e,0);}else{P.dot(.7,-3+b,.8,1.4,c.e,0);P.dot(2.8,-3+b,.8,1.4,c.e,0);}
+        P.dot(1.8,-1.3+b,1,.4,c.e,2);}});
     P.l(-1.6,-6+b,3.6,-4.9+b,.9,c.c,3);});
+  if(kd===0)P.part(()=>{P.r(-2.9,-9.4+b,2.9,-5.9+b,c.h,undefined,1);P.l(-4.9,-6.2+b,5.6,-5.5+b,1.2,c.h,1);P.clip(()=>{P.r(-3,-7.5+b,3,-6.7+b,c.l,2);P.dot(.4,-7.1+b,.8,.8,c.l,4);});});
+  else if(kd===1)P.part(()=>{P.p([-6.4,-5+b,.2,-9.8+b,6.8,-4.6+b,3,-5.4+b,-2.6,-5.6+b],c.h,2);P.clip(()=>{P.p([-6.4,-5+b,.2,-9.8+b,-1,-5.6+b],c.h,3);P.p([3.4,-5.4+b,.2,-9.8+b,6.8,-4.6+b],c.h,1);for(const x of[-4.4,-2.2,2.2,4.4])P.l(.2,-9.8+b,x,-5.2+b,.3,c.h,0);P.l(-5,-5.9+b,5.4,-5.5+b,.4,c.h,0);});});
+  else if(kd===2)P.part(()=>{cCurve(P,-.8,-7+b,-1.2,-9.4+b,-3.2,-10.2+b-sw*.4,.6,.4,c.m,2,5);cCurve(P,1.4,-7.2+b,1.6,-9.6+b,3.6,-10.3+b-sw*.4,.6,.4,c.m,3,5);P.e(-3.3,-10.2+b-sw*.4,.6,.6,c.m,4);P.e(3.7,-10.3+b-sw*.4,.6,.6,c.m,4);});
+  else if(kd===3)P.part(()=>{P.p([-3.6,-6+b,-1.4,-8.8+b,-5.4-sw*.6,-10.6+b,-1.6,-10.2+b,1.8,-8.6+b,4.4,-5.4+b],c.h,2);P.l(-5.2,-6.1+b,5.8,-5.2+b,1.2,c.h,1);
+    P.clip(()=>{P.p([-3.6,-6+b,-1.4,-8.8+b,-.6,-8.4+b,-1.6,-6+b],c.h,3);P.l(-3.4,-6.9+b,4,-6.2+b,.6,c.l,2);P.dot(-.2,-7.9+b,.5,.5,c.l,4);});});
+  if(kp&&lt)P.halo(rg?[150,90,255]:[99,214,193],rg?[100,56,26]:[60,26]);
 }
-function heroSpr(c,C){const def={c:c,K:C,f:'#e9c9a0',e:'#2a1a12',b:'#5a4632',l:'#f4b740',w:'#8a6a42',d:'#3a3340',_keep:'feblwd'},a=anim(20,18,pHero,def,10);a.idle=a.slice(0,4);a.walk=a.slice(4);a[0].iconZ=3;return a;}
+function heroSpr(c,C,k,ex){const def=Object.assign({c:c,K:C,f:'#e9c9a0',e:'#2a1a12',b:'#5a4632',l:'#f4b740',w:'#8a6a42',d:'#3a3340',_keep:'feblwd',_k:k|0},ex||{}),a=anim(20,20,pHero,def,10);a.idle=a.slice(0,4);a.walk=a.slice(4);a[0].iconZ=3;return a;}
 /* merchant: striped stall, counter with wares, hooded trader. 2 frames. */
 function pMerch(P,c,f){const b=f?.4:0;
   P.part(()=>{P.r(-12,-6,-11,11,c.o,1);P.r(11,-6,12,11,c.o,1);});
