@@ -494,7 +494,7 @@ function openJournal(){
   const sec=(t,n)=>{body.append(el('h3','',t+(n?'  '+n:'')));const d=el('div','jlist');body.append(d);return d;};
   const st=el('div','stats');for(const[l,v]of[['Deepest minute',j.deep|0],['Lamps lit',j.ends|0],['Relics found',RID.filter(id=>j.r[id]).length+' / '+RID.length],['Pages read',PID.filter(id=>j.p[id]).length+' / '+PID.length]]){const d=el('div');d.append(el('b','',v),el('span','',l));st.append(d);}
   body.append(st);
-  let d=sec('Bosses');d.className='jlist jboss';
+  SP.maw[0].iconZ=4;let d=sec('Bosses');d.className='jlist jboss';
   for(const id of BID){const r=Array.isArray(j.b[id])?j.b[id]:[0,0],met=+r[0]||0,won=+r[1]||0,row=el('div','jrow'+(met?'':' unk'));const im=el('img','px');im.alt='';im.src=url((id==='maw'?SP.maw:CSP[id])[0]);
     const tx=el('div');tx.append(el('b','',met?'The '+BOSS[id].name:'???'),el('small','',met?BOSS[id].sub+'.  Met '+met+', beaten '+won+'.':'Not yet met. Go deeper.'));row.append(im,tx);d.append(row);}
   d=sec('Relics');

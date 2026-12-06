@@ -533,7 +533,7 @@ function hash(x,y){let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.
 const B=1120,TU=32;
 const hx=h=>{const c=h2r(h);return pk(c[0],c[1],c[2]);};
 const GC=['#0f1e18','#13241c','#16291f','#1a3024','#254a2d','#2f5c35','#3f7340'].map(hx),
-  MC=['#241f15','#2f291b','#3a3221','#4a412b','#5c5338','#3c5a52'].map(hx),WC=['#08141a','#0a1820','#10262e','#16353f','#2a5a62'].map(hx),
+  MC=['#1b1c14','#252418','#2f2c1c','#3b3824','#4c4930','#37524c'].map(hx),WC=['#08141a','#0a1820','#10262e','#16353f','#2a5a62'].map(hx),
   SC=['#0f1e18','#3d3726','#2c2b1e','#191d18','#74b4a6','#2c5c5c','#17383f','#102a33','#0c2029','#4c452e'].map(hx);
 let TS=64,TILES=[],TBUF=[],shoreCache=new Map(),PATCH=[];
 function blob(b,T,cx,cy,rad,r,fn){const k=[];for(let i=0;i<8;i++)k.push(.7+r()*.5);
@@ -542,12 +542,11 @@ function blob(b,T,cx,cy,rad,r,fn){const k=[];for(let i=0;i<8;i++)k.push(.7+r()*.
 function mkGround(v,kind){const T=TS,b=new Uint32Array(T*T),r=seeded(v*977+13+kind*4099),z=Z;b.fill(GC[2]);
   for(let i=0;i<7;i++){const c=r()<.5?GC[1]:GC[3];blob(b,T,T*(.16+.68*r()),T*(.16+.68*r()),T*(.06+.1*r()),r,()=>c);}
   for(let i=0;i<26*z;i++)b[(r()*T|0)*T+(r()*T|0)]=GC[r()<.6?0:3];
-  if(kind===1){const n=1+(v&1)+(v>>1),bz=(x,y)=>BAYER[(x&7)+(y&7)*8]/64;
-    /* wet earth, not a hole: a dry cracked rim lighter than the grass, damp middle, a few standing puddles and pebbles */
-    for(let i=0;i<n;i++)blob(b,T,T*(n>1?.3+.4*r():.42+.16*r()),T*(n>1?.32+.36*r():.44+.12*r()),T*(n>1?.17+.07*r():.27+.05*r()),r,(q,x,y)=>{const h=hash(x+v*91,y);
-      return q>.9?(bz(x,y)<.5?MC[3]:0):q>.72?((h&31)===0?MC[4]:bz(x,y)<(q-.72)*5?MC[3]:MC[2]):(h&63)===0?MC[4]:(h&31)===1?MC[0]:q<.45&&bz(x,y)<.35-q*.6?MC[1]:MC[2];});
-    for(let i=0;i<2+(v&1);i++){const px=T*(.3+.4*r()),py=T*(.36+.3*r());if(b[(py|0)*T+(px|0)]!==MC[2]&&b[(py|0)*T+(px|0)]!==MC[1])continue;blob(b,T,px,py,T*(.035+.03*r()),r,(q,x,y)=>q>.7?MC[0]:q<.3&&y<py?MC[5]:WC[2]);}
-    for(let i=0;i<5;i++){const x=T*(.25+.5*r())|0,y=T*(.3+.4*r())|0,l=(1.5+r()*2.5)*z|0;if(b[y*T+x]!==MC[2])continue;for(let k=0;k<l;k++)if(b[(y+(k>>2))*T+x+k]===MC[2])b[(y+(k>>2))*T+x+k]=MC[0];}}
+  if(kind===1){const n=v%3===2?2:1;
+    /* wet earth, not a hole: a pale dry rim, damp middle, a few glints of standing water, pebbles */
+    for(let i=0;i<n;i++)blob(b,T,T*(n>1?.32+.36*i+.04*r():.42+.16*r()),T*(n>1?.4+.2*r():.44+.12*r()),T*(n>1?.2+.04*r():.27+.06*r()),r,(q,x,y)=>{const h=hash(x+v*91,y);
+      return q>.95?MC[1]:q>.8?((h&15)===0?MC[4]:MC[3]):(h&127)===0?MC[4]:q<.42?((h&7)===0?MC[2]:MC[1]):(h&15)===1?MC[1]:MC[2];});
+    for(let i=0;i<6;i++){const x=T*(.28+.44*r())|0,y=T*(.34+.32*r())|0,l=(2+r()*3)*z|0,c=i<3?MC[5]:MC[0];if(b[y*T+x]!==MC[1]&&b[y*T+x]!==MC[2])continue;for(let k=0;k<l;k++){const o=y*T+x+k;if(b[o]===MC[1]||b[o]===MC[2])b[o]=c;}}}
   if(kind===2){blob(b,T,T*(.42+.16*r()),T*(.44+.12*r()),T*.31,r,(q,x,y)=>q>.88?GC[0]:q>.74?MC[1]:q>.5?WC[2]:WC[1]);
     for(let i=0;i<5;i++){const x=T*(.3+.4*r())|0,y=T*(.36+.28*r())|0,l=(2+r()*4)*z|0;for(let k=0;k<l;k++)if(b[y*T+x+k]===WC[1]||b[y*T+x+k]===WC[2])b[y*T+x+k]=i<2?WC[4]:WC[3];}}
   const nb=kind?7:13;for(let i=0;i<nb;i++){const x=2+r()*(T-5)|0,y=4*z+r()*(T-5*z)|0,n=1+(r()*3|0);if(b[y*T+x]===WC[1]||b[y*T+x]===WC[2])continue;
