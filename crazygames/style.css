@@ -160,3 +160,38 @@ p{margin:6px 0;max-width:60ch}
   #levelup h2,#merchant h2{padding-right:0}
 }
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+
+/* ---- content.js: objective tracker, boss banner, story pages, relics, ending, journal ---- */
+#cobj{position:fixed;left:12px;top:62px;max-width:min(300px,58vw);background:rgba(6,11,10,.72);border:2px solid var(--bog2);padding:5px 10px 6px;font-size:18px;text-shadow:1px 1px 0 #060b0a}
+#cobj b{display:block;font-family:var(--display);font-weight:500;color:var(--amber)}
+#cobj .bar{height:6px;background:#060b0a;margin:4px 0 2px}
+#cobj .bar i{display:block;height:100%;width:0;background:var(--amber)}
+#cobj small{display:block;color:var(--dim);font-size:16px}
+#crel{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+#crel img{width:21px;height:21px}
+#crel:empty{display:none}
+#cbanner{position:fixed;left:0;right:0;top:32%;padding:0 12px;text-align:center;pointer-events:none;opacity:0;transition:opacity .5s}
+#cbanner.on{opacity:1}
+#cbanner b{display:block;font-family:var(--display);font-weight:700;font-size:clamp(26px,7.5vw,54px);line-height:1;color:var(--ember);text-shadow:4px 4px 0 #060b0a;text-wrap:balance}
+#cbanner.warm b{color:var(--amber)}
+#cbanner span{font-size:clamp(18px,4vw,26px);color:var(--fog);text-shadow:2px 2px 0 #060b0a}
+#cpage{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);width:min(560px,92vw);background:rgba(6,11,10,.88);border:2px solid var(--glow);padding:6px 12px 8px;pointer-events:none;opacity:0;transition:opacity .5s}
+#cpage.on{opacity:1}
+#cpage b{display:block;font-family:var(--display);font-weight:500;color:var(--glow);font-size:17px;letter-spacing:1px;text-transform:uppercase}
+.cstory{border-left:3px solid var(--glow);padding-left:10px;color:var(--fog);font-size:22px;max-width:none}
+.card.relic{border-color:var(--amber);background:#2f2a14;box-shadow:0 3px 0 #060b0a,0 0 0 2px #6b4a12}
+.card.relic .tag{color:var(--amber)}
+.cend p{font-size:24px;margin:10px 0;max-width:none}
+#journal .panel{max-width:860px}
+.jlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;margin-bottom:14px}
+.jrow{display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:center;background:var(--night);border:2px solid var(--bog2);padding:6px 8px}
+.jrow img{width:32px;height:32px;object-fit:contain}
+.jrow b{font-family:var(--display);font-weight:500;display:block}
+.jrow small{color:var(--dim);font-size:17px;display:block}
+.jrow.unk img{filter:brightness(0);opacity:.6}
+.jrow.unk b{color:var(--dim)}
+.jpages p{max-width:none;margin:4px 0}
+.jpages b{font-family:var(--display);font-weight:500;color:var(--glow)}
+@media(max-width:560px),(max-height:440px){#cobj{top:44px;left:8px;font-size:16px;padding:3px 8px 4px}#cobj small{font-size:15px}#cpage{bottom:60px}}
+@media(prefers-reduced-motion:reduce){#cbanner,#cpage{transition:none}}
+#relic p,#ending p{max-width:none}
