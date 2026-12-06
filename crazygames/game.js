@@ -369,8 +369,9 @@ function bar(x,y,w,frac,col,hi){
 }
 function draw(){
   const p=G.p,T=G.t,now=performance.now(),rdt=state==='play'||state==='title'?Math.min(.05,(now-drawT)/1000)||0:0;drawT=now;
-  /* safety net: if frames stay slow at the densest settings, halve the density once (art pixels become 2x2 screen pixels) */
-  if(rdt>0&&Z>=3&&!lowQ){slowF=Math.max(0,slowF+(rdt>.024?1:-1));if(slowF>150){lowQ=true;resize();}}
+  /* safety net: if frames stay well below the pace of the quiet first seconds while at the densest settings,
+     halve the density once (art pixels become 2x2 screen pixels). A new run on a fresh page starts dense again. */
+  if(rdt>0&&Z>=3&&!lowQ&&state==='play'){if(T<12)baseDt+=(rdt-baseDt)*.05;else{slowF=Math.max(0,slowF+(rdt>Math.max(.024,baseDt*1.35)?1:-1));if(slowF>150){lowQ=true;resize();}}}
   let camX=Math.round(p.x*Z)-(CW>>1),camY=Math.round(p.y*Z)-(CH>>1);
   if(G.shake>0&&!REDUCED&&META.fx>.2){const k=Math.round(Z);camX+=((R()*5|0)-2)*k;camY+=((R()*5|0)-2)*k;}
   const cx=camX/Z,cy=camY/Z,vx1=cx+CW/Z,vy1=cy+CH/Z,FXv=META.fx,fa=.3+.7*FXv,hw=W/2,hh_=H/2;
@@ -404,7 +405,7 @@ function draw(){
   // pickups
   for(const g of G.pk){if(Math.abs(g.x-p.x)>hw+8||Math.abs(g.y-p.y)>hh_+8)continue;
     if(g.k==='gem'){const q=REDUCED?0:((T*7+g.x*.37+g.y*.11)|0)&15;ds(SP.gem[g.v<4?0:g.v<20?1:2].fr[q<4?q:0],g.x,g.y);}
-    else{const s=SP[g.k],b=REDUCED?0:Math.sin(T*4+g.x)*1.5;ds(s.fr?s.fr[REDUCED?0:((T*8+g.x)|0)%s.fr.length]:s,g.x,g.y+b);}}
+    else{const s=SP[g.k],b=REDUCED?0:Math.sin(T*4+g.x)*1.5;ds(s.fr?s.fr[REDUCED?0:(((T*8+g.x)|0)>>>0)%s.fr.length]:s,g.x,g.y+b);}}
   // actors, back to front; foes that died since the last frame burst into sparks
   for(const e of ACTP)if(e.dead&&e!==p&&e.fr&&FXv>.05)deathBurst(e,FXv);
   const list=ACTP;ACTP=ACT;ACT=list;list.length=0;
@@ -449,7 +450,7 @@ function draw(){
     else if(f.k==='ring'){const u=1-f.life/f.max,rr=f.r*(.35+.65*u);if(Math.abs(f.x-p.x)>hw+rr||Math.abs(f.y-p.y)>hh_+rr)continue;
       ctx.fillStyle=f.col;if(!REDUCED&&FXv>.05&&rr<140&&++discs<=8){ctx.globalAlpha=.16*(1-u)*FXv;disc(f.x,f.y,rr);}ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ring(f.x,f.y,rr,rr>12?2:1);ctx.globalAlpha=1;}
     else if(f.k==='bolt'){if(++bolts>boltMax||Math.abs(f.x-p.x)>hw+8)continue;const b=BOLTS[(Math.abs(f.z[0]*1e4)|0)%BOLTS.length];ctx.globalAlpha=(f.life>.07?1:.45)*fa;ctx.drawImage(b,Math.round(f.x*Z-b.width/2),Math.round(f.y*Z)-b.height);ctx.globalAlpha=1;
-      ds(SP.spark[Math.min(3,(.16-f.life)/.04|0)],f.x,f.y);}
+      ds(SP.spark[clamp((.16-f.life)/.04|0,0,3)],f.x,f.y);}
   }
   {let lc='';const s1=Math.max(1,Math.round(Z*.6)),s2=Math.max(2,Math.round(Z*1.1));for(const q of G.pt){if(q.col!==lc){lc=q.col;ctx.fillStyle=lc;}const s=q.life>.15?s2:s1;ctx.fillRect(Math.round(q.x*Z),Math.round(q.y*Z),s,s);}}
   vfxStep(rdt);vfxDraw();

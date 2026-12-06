@@ -34,7 +34,10 @@
    4. Drawing in draw():  ds(sprite, worldX, worldY, faceLeft, whiteFlash, scale).
       For plain shapes use wrect(x,y,w,h) (world units) or ring()/disc(); never fillRect
       with world numbers directly, the canvas is in art pixels (world * Z).
-   Icons for the DOM come from url(sprite); a sprite may carry a nicer `.icon` sprite.
+   Icons for the DOM come from url(sprite); a sprite may carry a nicer `.icon` sprite. Icons are 20 px tiles
+   (2 px per unit) and the CSS shows them at 20 px or 40 px, so keep icon sprites at 10 x 10 units or less.
+   Sprites no longer have .im / .wh canvases; always draw through ds(). Sprites are painted on first use (and
+   pre-painted in idle time by warm()), then kept as small canvases, one per facing and flash state.
    ==================================================================================== */
 const $=id=>document.getElementById(id);
 const R=Math.random,TAU=Math.PI*2;
@@ -45,7 +48,7 @@ const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- canvas ---------- */
 const cv=$("game");let ctx=cv.getContext("2d",{alpha:false});
-let W=480,H=270,SCALE=3,Z=2,CW=960,CH=540,lightCv=null,hudB=0,lowQ=false,slowF=0;
+let W=480,H=270,SCALE=3,Z=2,CW=960,CH=540,lightCv=null,hudB=0,lowQ=false,slowF=0,baseDt=.0167;
 function resize(){
   const w=innerWidth||800,h=innerHeight||600;
   SCALE=Math.max(2,Math.round(Math.min(w,h)/250));
@@ -55,7 +58,7 @@ function resize(){
   CW=Math.ceil(W*z);CH=Math.ceil(H*z);
   hudB=0;cv.width=CW;cv.height=CH;cv.style.width=CW*SCALE/z+'px';cv.style.height=CH*SCALE/z+'px';
   ctx.imageSmoothingEnabled=false;
-  if(z!==Z||!TILES.length){Z=z;buildWorldArt();}
+  if(z!==Z||!TILES.length){Z=z;buildWorldArt();warmI=0;warmT=setTimeout(warm,60);}
   buildScreen();
 }
 addEventListener('resize',resize);
@@ -121,7 +124,8 @@ const rot=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 /* ---------- sprite registry ----------
    A sprite is painted the first time it is drawn at the current density and kept as up to four small canvases
    (facing right / left, normal / white flash). Whole-canvas blits of small images are the fastest path there is. */
-function psp(w,h,paint,def,f,deg){return{w:w,h:h,paint:paint,def:def||{},deg:deg||0,f:f||0,z:0,px:null,c:null,pw:0,ph:0,hi:null,icon:null,_url:null};}
+const SPRS=[];
+function psp(w,h,paint,def,f,deg){const s={w:w,h:h,paint:paint,def:def||{},deg:deg||0,f:f||0,z:0,px:null,c:null,pw:0,ph:0,hi:null,icon:null,_url:null};SPRS.push(s);return s;}
 function anim(w,h,paint,def,n,extra){const a=[];for(let i=0;i<n+(extra||0);i++)a.push(psp(w,h,paint,def,i));a.cyc=n;return a;}
 function getPal(s){const d=s.def,c=d._c||(Object.defineProperty(d,'_c',{value:{},enumerable:false}),d._c);return c[s.deg]||(c[s.deg]=mkPal(d,s.deg));}
 function rend(s,scale,thick){const P=new Pix(s.w,s.h,scale);P.thick=!!thick;s.paint(P,s.rows?null:getPal(s),s.f,s);return P;}
@@ -137,9 +141,14 @@ function variant(s,i){const pw=s.pw,ph=s.ph,b=s.px;let o=b;
   if(i){o=new Uint32Array(pw*ph);for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){let v=b[y*pw+x];if(!v)continue;if(i&2){if((v>>>24)<200)v=0;else if(v!==OL){const r=v&255,g=v>>8&255,bl=v>>16&255;v=pk(r+(255-r)*.8|0,g+(255-g)*.8|0,bl+(255-bl)*.8|0);}}o[y*pw+(i&1?pw-1-x:x)]=v;}}
   return s.c[i]=cvFrom(o,pw,ph);}
 /* elites and bosses: the same painter run at Z*sc, so big foes are sharp instead of stretched */
-function bakeHi(s,sc){const h={w:s.w*sc,h:s.h*sc,paint:s.paint,def:s.def,deg:s.deg,f:s.f,rows:s.rows,lpal:s.lpal};bake(h,Math.min(14,Z*sc),sc>=2);(s.hi||(s.hi={}))[sc]=h;return h;}
+function bakeHi(s,sc){const h={w:s.w,h:s.h,paint:s.paint,def:s.def,deg:s.deg,f:s.f,rows:s.rows,lpal:s.lpal};bake(h,Z*sc,sc>=2);h.w=s.w*sc;h.h=s.h*sc;(s.hi||(s.hi={}))[sc]=h;return h;}
+/* paint every sprite a few milliseconds at a time while the page is idle, so nothing has to be painted mid-fight */
+let warmI=0,warmT=0;
+function warm(){clearTimeout(warmT);const t0=performance.now();
+  while(warmI<SPRS.length&&performance.now()-t0<4){const s=SPRS[warmI++];if(s.z!==Z)bake(s);if(s.paint===pMaw&&!(s.hi&&s.hi[3]))bakeHi(s,3);}
+  if(warmI<SPRS.length)warmT=setTimeout(warm,30);}
 function ds(s,x,y,left,white,sc){
-  if(s.z!==Z)bake(s);
+  if(!s)return;if(s.z!==Z)bake(s);
   if(sc&&sc!==1)s=(s.hi&&s.hi[sc])||bakeHi(s,sc);
   const i=(left?1:0)|(white?2:0);
   ctx.drawImage(s.c[i]||variant(s,i),Math.round(x*Z-s.pw/2),Math.round(y*Z-s.ph/2));
@@ -503,8 +512,9 @@ function shoreTile(tx,ty){
   const kf=t=>t===-36?1:t===-35?2:t===34?3:t===35?4:t<-36||t>35?5:0,kx=kf(tx),ky=kf(ty);
   if((!kx&&!ky)||kx===5||ky===5)return null;
   const key=(kx*6+ky)*4+(ky===0?ty&3:kx===0?tx&3:0);let c=shoreCache.get(key);if(c)return c;
-  const T=TS,b=new Uint32Array(T*T),g=TBUF[(key>>2)%6],wt=TBUF[11+(key&1)],z=Z;
-  for(let j=0;j<T;j++)for(let i=0;i<T;i++){const x=tx*TU+(i+.5)/z,y=ty*TU+(j+.5)/z,h=hash(i+tx*977,j+ty*31),d=Math.min(B-Math.abs(x),B-Math.abs(y))+shoreF(x)+shoreF(y)+((h&255)/255-.5)*.7;
+  const T=TS,b=new Uint32Array(T*T),g=TBUF[(key>>2)%6],wt=TBUF[11+(key&1)],z=Z,fx=new Float32Array(T),fy=new Float32Array(T),ex=new Float32Array(T),ey=new Float32Array(T);
+  for(let i=0;i<T;i++){const x=tx*TU+(i+.5)/z,y=ty*TU+(i+.5)/z;fx[i]=shoreF(x);fy[i]=shoreF(y);ex[i]=B-Math.abs(x);ey[i]=B-Math.abs(y);}
+  for(let j=0;j<T;j++)for(let i=0;i<T;i++){const h=hash(i+tx*977,j+ty*31),d=Math.min(ex[i],ey[j])+fx[i]+fy[j]+((h&255)/255-.5)*.7;
     b[j*T+i]=d>7.5?g[j*T+i]:d>5.6?((h>>>8&31)===0?GC[4]:SC[0]):d>3.3?((h>>>8&15)===0?SC[9]:SC[1]):d>1.7?SC[2]:d>.6?SC[3]:d>-.5?((h>>>8&3)===0?SC[5]:SC[4]):d>-4?((h>>>8&63)===0?SC[5]:SC[6]):d>-9?SC[7]:d>-14?SC[8]:wt[j*T+i];}
   c=cvFrom(b,T,T);shoreCache.set(key,c);return c;}
 /* big soft patches of darker moss and lighter meadow, dithered, laid over the tiles to hide the grid */
@@ -573,33 +583,33 @@ function buildWorldArt(){
   TS=Math.round(TU*Z);TBUF=[];for(let v=0;v<6;v++)TBUF.push(mkGround(v,0));for(let v=0;v<2;v++)TBUF.push(mkGround(v,1));for(let v=0;v<3;v++)TBUF.push(mkGround(v,2));for(let v=0;v<2;v++)TBUF.push(mkWater(v));
   TILES=TBUF.map(b=>cvFrom(b,TS,TS));shoreCache=new Map();PATCH=[0,1,2,3].map(mkPatch);
   shadowC=new Map();poolC=new Map();swipeC=new Map();
-  GLOW={lamp:glowCv(Math.round(58*Z),[255,176,84],46,1.5),fire:glowCv(Math.round(13*Z),[255,140,50],70,1.4),gold:glowCv(Math.round(16*Z),[255,200,80],80,1.3),red:glowCv(Math.round(30*Z),[255,60,40],90,1.3),
-    teal:glowCv(Math.round(11*Z),[110,255,220],60,1.4),bug:glowCv(Math.round(5*Z),[216,240,106],120,1.2)};
+  GLOW={lamp:glowCv(Math.round(58*Z),[255,176,84],46,1.5),gold:glowCv(Math.round(27*Z),[255,200,80],100,1.2),red:glowCv(Math.round(30*Z),[255,60,40],100,1.3),bug:glowCv(Math.round(5*Z),[216,240,106],120,1.2)};
   FOG=[mkFog(0),mkFog(1)];mkFont();BOLTS=[];groundKey='';
 }
 
 /* ---------- per-screen assets: darkness overlay, ground cache ---------- */
-let groundCv=null,groundG=null,gTX=0,gTY=0,gNX=0,gNY=0,groundKey='',mmCv=null,mmG=null,mmT=0;
+let groundCv=null,groundG=null,groundCv2=null,groundG2=null,gTX=0,gTY=0,gNX=0,gNY=0,groundKey='',mmCv=null,mmG=null,mmT=0;
 function buildScreen(){
   const rr=Math.max(CW,CH)*.62,b=new Uint32Array(CW*CH),hw=CW/2,hh=CH/2,r0=10*Z;
   for(let y=0;y<CH;y++){const dy=y+.5-hh,row=y*CW,by=(y&7)*8;for(let x=0;x<CW;x++){const dx=x+.5-hw,t=clamp((Math.sqrt(dx*dx+dy*dy)-r0)/(rr-r0),0,1),a=t<.45?t/.45*.1:t<.75?.1+(t-.45)/.3*.28:.38+(t-.75)/.25*.34,q=Math.floor(a*255/9+BAYER[(x&7)+by]/64);if(q>0)b[row+x]=pk(3,8,13,q*9);}}
   lightCv=cvFrom(b,CW,CH);
-  gNX=Math.ceil(CW/TS)+3;gNY=Math.ceil(CH/TS)+3;groundCv=document.createElement('canvas');groundCv.width=gNX*TS;groundCv.height=gNY*TS;groundG=groundCv.getContext('2d',{alpha:false});groundKey='';
+  gNX=Math.ceil(CW/TS)+3;gNY=Math.ceil(CH/TS)+3;groundCv=document.createElement('canvas');groundCv.width=gNX*TS;groundCv.height=gNY*TS;groundG=groundCv.getContext('2d',{alpha:false});groundCv2=document.createElement('canvas');groundCv2.width=gNX*TS;groundCv2.height=gNY*TS;groundG2=groundCv2.getContext('2d',{alpha:false});groundKey='';
   BOLTS=[];for(let v=0;v<5;v++)BOLTS.push(mkBolt(v,CH+Math.round(8*Z)));
   mmCv=document.createElement('canvas');mmG=mmCv.getContext('2d');mmT=0;
 }
 /* decoration scattered by tile hash */
 function tileKind(tx,ty){const h=hash(tx,ty);return h%13===0?8+(h>>>4)%3:h%11===0?6+(h>>>4)%2:(h>>>8)%6;}
-function paintGround(){
-  const g=groundG,T=TS,c0=ctx;
-  for(let j=0;j<gNY;j++)for(let i=0;i<gNX;i++){const tx=gTX+i,ty=gTY+j,out=tx<-35||tx>=35||ty<-35||ty>=35,sh=shoreTile(tx,ty);
+/* paint the cached ground for cache tiles i0..i1-1 x j0..j1-1 (clipped to that block) */
+function paintGround(i0,j0,i1,j1){
+  const g=groundG,T=TS,c0=ctx;g.save();g.beginPath();g.rect(i0*T,j0*T,(i1-i0)*T,(j1-j0)*T);g.clip();
+  for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const tx=gTX+i,ty=gTY+j,out=tx<-35||tx>=35||ty<-35||ty>=35,sh=shoreTile(tx,ty);
     g.drawImage(sh||TILES[out?11+(hash(tx,ty)&1):tileKind(tx,ty)],i*T,j*T);}
-  const P_=Math.round(112*Z),cu=96,ox=gTX*TU,oy=gTY*TU;
-  for(let cy=Math.floor(oy/cu)-2;cy<=Math.floor((oy+gNY*TU)/cu);cy++)for(let cx=Math.floor(ox/cu)-2;cx<=Math.floor((ox+gNX*TU)/cu);cx++){const h=hash(cx*7+3,cy*13-5);if(h%5>2)continue;
+  const cu=96,ox=gTX*TU,oy=gTY*TU;
+  for(let cy=Math.floor((oy+j0*TU)/cu)-2;cy<=Math.floor((oy+j1*TU)/cu);cy++)for(let cx=Math.floor((ox+i0*TU)/cu)-2;cx<=Math.floor((ox+i1*TU)/cu);cx++){const h=hash(cx*7+3,cy*13-5);if(h%5>2)continue;
     const wx=cx*cu+(h>>>8)%64,wy=cy*cu+(h>>>16)%64;if(Math.abs(wx+56)>B-40||Math.abs(wy+56)>B-40)continue;g.drawImage(PATCH[(h>>>4)&3],Math.round((wx-ox)*Z),Math.round((wy-oy)*Z));}
   /* props: drawn through ds() onto the cache */
-  ctx=g;g.save();g.translate(-Math.round(ox*Z),-Math.round(oy*Z));
-  for(let j=-1;j<gNY;j++)for(let i=-1;i<gNX;i++){const tx=gTX+i,ty=gTY+j;if(tx<-35||tx>=35||ty<-35||ty>=35)continue;const k=tileKind(tx,ty),h=hash(tx+99,ty-41),h2=hash(tx-17,ty+63),edge=tx<-33||tx>32||ty<-33||ty>32;
+  ctx=g;g.translate(-Math.round(ox*Z),-Math.round(oy*Z));
+  for(let j=j0-1;j<=j1;j++)for(let i=i0-1;i<=i1;i++){const tx=gTX+i,ty=gTY+j;if(tx<-35||tx>=35||ty<-35||ty>=35)continue;const k=tileKind(tx,ty),h=hash(tx+99,ty-41),h2=hash(tx-17,ty+63),edge=tx<-33||tx>32||ty<-33||ty>32;
     if(k>=8){if(h%3){ds(SP.lily.fr[h&1],tx*TU+11+(h>>>8)%10,ty*TU+13+(h>>>14)%6);if(h%3===2)ds(SP.lily.fr[(h>>>1)&1],tx*TU+17+(h>>>20)%6,ty*TU+18+(h>>>24)%3);}
       if(h2%3===0)ds(SP.reed.fr[h2&1],tx*TU+5+(h2>>>8)%4,ty*TU+8+(h2>>>12)%8);continue;}
     if(k>=6){if(h%2===0)ds(SP.bones.fr[(h>>>3)&1],tx*TU+12+(h>>>8)%8,ty*TU+14+(h>>>14)%6);continue;}
@@ -608,10 +618,16 @@ function paintGround(){
       ds(s,tx*TU+6+(h>>>12)%20,ty*TU+8+(h>>>18)%16,(h>>>24)&1);}}
   g.restore();ctx=c0;
 }
-/* blit the cached ground; repaint only when the view leaves the cached block of tiles */
+/* blit the cached ground. When the view leaves the cached block of tiles the old picture is shifted across and only
+   the newly exposed strips are painted. */
 function drawGround(camX,camY){
   const T=TS,a=Math.floor(camX/T),b=Math.floor(camY/T),a1=Math.floor((camX+CW-1)/T),b1=Math.floor((camY+CH-1)/T);
-  if(groundKey===''||a<gTX||b<gTY||a1>=gTX+gNX||b1>=gTY+gNY){gTX=a-1;gTY=b-1;groundKey='k';paintGround();}
+  if(groundKey===''){gTX=a-1;gTY=b-1;groundKey='k';paintGround(0,0,gNX,gNY);}
+  else if(a<gTX||b<gTY||a1>=gTX+gNX||b1>=gTY+gNY){const nx=a-1,ny=b-1,dx=gTX-nx,dy=gTY-ny;gTX=nx;gTY=ny;
+    if(Math.abs(dx)>=gNX||Math.abs(dy)>=gNY)paintGround(0,0,gNX,gNY);
+    else{groundG2.drawImage(groundCv,dx*T,dy*T);let t=groundCv;groundCv=groundCv2;groundCv2=t;t=groundG;groundG=groundG2;groundG2=t;
+      const x0=dx>0?0:gNX+dx,x1=dx>0?dx:gNX;if(dx)paintGround(x0,0,x1,gNY);
+      if(dy){const y0=dy>0?0:gNY+dy,y1=dy>0?dy:gNY;if(dx>0)paintGround(dx,y0,gNX,y1);else if(dx<0)paintGround(0,y0,gNX+dx,y1);else paintGround(0,y0,gNX,y1);}}}
   ctx.drawImage(groundCv,camX-gTX*T,camY-gTY*T,CW,CH,0,0,CW,CH);
 }
 
