@@ -118,7 +118,7 @@ function newGame(){
   addOb('beacon',500);addOb('shrine',500);addOb('lair',500);addOb('vault',500);
   for(let i=0;i<6;i++)addOb('stone',i<2?260:420,i<2?520:0);
   ui.rs.classList.add('hidden');ui.en.classList.add('hidden');
-  ui.b.classList.remove('on');ui.pg.classList.remove('on');ui.last='';ui.rel.textContent='';
+  ui.b.classList.remove('on');ui.pg.classList.remove('on');ui.last='';ui.rel.textContent='';ui.tm.textContent='';
 }
 
 /* ---------- relic effects ---------- */
@@ -368,7 +368,10 @@ function tracker(){
     if(o){const d=OBJ[o.k];title=d.name;txt=o.k==='vault'&&bd<70?(G.gold>=o.cost?'Stand at the door: '+o.cost+' gold':'Needs '+o.cost+' gold'):bd<70?d.hint:where(o);}}
   const s=title+'|'+txt+'|'+(f<0?'':Math.round(f*50))+'|'+c.seals;
   if(s===ui.last)return;ui.last=s;ui.tb.textContent=title;ui.ts.textContent=txt;ui.bar.classList.toggle('hidden',f<0);if(f>=0)ui.bf.style.width=Math.round(clamp(f,0,1)*100)+'%';
-  ui.tm.textContent='Seals '+Math.min(c.seals,SEALS)+' / '+SEALS+(c.lh.lit?'  ·  lamp lit':c.seals>=SEALS?'  ·  door open':'');
+  const n=Math.min(c.seals,SEALS),note=c.lh.lit?'lamp lit':c.seals>=SEALS?'door open':'';ui.tm.title='Seals '+n+' / '+SEALS;
+  if(ui.tm.childElementCount!==SEALS+1){ui.tm.textContent='';for(let i=0;i<SEALS;i++){const im=el('img','px');im.alt='';ui.tm.append(im);}ui.tm.append(el('span'));}
+  for(let i=0;i<SEALS;i++){const im=ui.tm.children[i],u=url(CSP.seal[i<n?0:1]);if(im.dataset.u!==(i<n?'1':'0')){im.dataset.u=i<n?'1':'0';im.src=u;}}
+  ui.tm.lastChild.textContent=note||'Seals '+n+' / '+SEALS;
 }
 function where(o){const p=G.p,dx=o.x-p.x,dy=o.y-p.y;return Math.round(Math.hypot(dx,dy)/10)*10+' paces '+DIRS[Math.round(Math.atan2(dy,dx)/(Math.PI/4))&7];}
 function update(dt){
@@ -491,7 +494,7 @@ function openJournal(){
   const sec=(t,n)=>{body.append(el('h3','',t+(n?'  '+n:'')));const d=el('div','jlist');body.append(d);return d;};
   const st=el('div','stats');for(const[l,v]of[['Deepest minute',j.deep|0],['Lamps lit',j.ends|0],['Relics found',RID.filter(id=>j.r[id]).length+' / '+RID.length],['Pages read',PID.filter(id=>j.p[id]).length+' / '+PID.length]]){const d=el('div');d.append(el('b','',v),el('span','',l));st.append(d);}
   body.append(st);
-  let d=sec('Bosses');
+  let d=sec('Bosses');d.className='jlist jboss';
   for(const id of BID){const r=Array.isArray(j.b[id])?j.b[id]:[0,0],met=+r[0]||0,won=+r[1]||0,row=el('div','jrow'+(met?'':' unk'));const im=el('img','px');im.alt='';im.src=url((id==='maw'?SP.maw:CSP[id])[0]);
     const tx=el('div');tx.append(el('b','',met?'The '+BOSS[id].name:'???'),el('small','',met?BOSS[id].sub+'.  Met '+met+', beaten '+won+'.':'Not yet met. Go deeper.'));row.append(im,tx);d.append(row);}
   d=sec('Relics');

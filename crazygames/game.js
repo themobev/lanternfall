@@ -523,7 +523,10 @@ function drawHud(){
   if(bn)setT('bossname',window.LFC?LFC.bossName(bn):bn>1?'The Bog Maws ('+bn+')':'The Bog Maw');
 }
 function chip(icon,n){const d=document.createElement('div');d.className='chip';const i=document.createElement('img');i.className='px';i.src=url(icon);i.alt='';const s=document.createElement('span');s.textContent=n;d.append(i,s);return d;}
-function buildHud(){const b=$('build');b.textContent='';for(const w of G.wp)b.append(chip(WEAPONS[w.id].icon,w.lv));for(const k in G.pas)b.append(chip(PASSIVES[k].icon,G.pas[k]));}
+function buildHud(){const b=$('build');b.textContent='';for(const w of G.wp)b.append(chip(WEAPONS[w.id].icon,w.lv));for(const k in G.pas)b.append(chip(PASSIVES[k].icon,G.pas[k]));hudFit();}
+/* the boss bar and the story page stack on top of the chip rows where they share the bottom edge; tell the stylesheet how tall the rows are */
+function hudFit(){document.documentElement.style.setProperty('--bh',($('build').offsetHeight||46)+'px');}
+addEventListener('resize',hudFit);
 let toastT=0;function toast(msg){if(FAST)return;const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200);}
 
 /* ---------- level up ---------- */
