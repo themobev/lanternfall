@@ -13,6 +13,8 @@
 //   input.dash, input.swap one-shot flags (set true to dash / swap shoulder on the next update), input.dx/dy
 //   view                   read-only snapshot of the camera rig for tests and the HUD: { head, pivot, dist, wantDist,
 //                          sideFrac, fade, radius, emote, tucked }
+//   The camera also has a framing for the moment after the local player is shot down (TUNE.FALL_*): updateCamera
+//   uses it whenever its target is not alive and it is not spectating.
 //   TUNE                   the tunables below (live: changing a value takes effect immediately)
 //   aim                    { origin, dir }: the same ray as aimRay() but the live vectors, no copies (read-only;
 //                          for per-frame use). lock(): ask the browser for the mouse (must be called from a click).
@@ -25,7 +27,9 @@
 // Every leg stops short of whatever it touches, so the camera can never end up inside or see through geometry,
 // and the shoulder pivot cannot poke through a wall the player is leaning on. Finally the straight line from the
 // head to the camera is checked and the camera pulled in until it is clear, so the character is never hidden
-// behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual. Where pulling in could be
+// behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual. To keep that instant pull
+// from being seen as a jump when the player turns beside an opening, the same reach is also measured a little to
+// ahead of the turn (TUNE.FEELERS) and the camera starts to come in before it reaches the edge. Where pulling in could be
 // avoided by sitting closer to straight behind the head (walking through a doorway), the shoulder offset is
 // tucked in instead: a small sideways slide rather than a jump to the head and back.
 import * as THREE from 'three';
@@ -60,6 +64,14 @@ export const TUNE = {
                          //   shoulder offset in instead (doorways). 0 disables tucking altogether
   TUCK_GOOD: 0.92,       // ... and tuck only as far as needed to get back to this fraction of DIST
   TUCK_GAIN: 0.6,        // metres of distance tucking must win to be worth doing (a wall right behind wins nothing)
+  TUCK_IN_RATE: 16,      // how fast the shoulder slides in when a tuck begins (fraction of the offset per second)
+  FEELERS: [0.04, 0.09, 0.15, 0.22, 0.3, 0.4, 0.55, 0.75], // radians ahead of a turn at which the camera's reach is also
+                         //   tested, so it starts coming in before the turn swings it into a window frame or door jamb
+                         //   ([] disables this: the camera then snaps in on the frame it would touch)
+  FEELER_SPEED: 9,       // m/s: the camera may be this much further out per second the turn still needs to reach such an
+                         //   edge. Lower = starts coming in earlier and more gently
+  FEELER_MIN_TURN: 0.25, // rad/s: slower turns than this do not look ahead (walking straight through a doorway)
+  FEELER_IN_RATE: 14,    // m/s cap on how fast that anticipating pull-in moves the camera (a real obstacle is instant)
   SKIN: 0.02,            // gap left between the camera cube and whatever it touched
   MARGIN: 0.04,          // slack added round the near plane when sizing the camera cube
   FADE_FAR: 1.15,        // character fully visible when the camera is at least this far from the head
@@ -264,6 +276,7 @@ export function createController(game) {
   let liftCur = 0;          // squeeze lift in use
   let distCur = TUNE.DIST;  // camera distance in use
   let mix = 0, emoteT = 0;  // 0 = shoulder view, 1 = emote framing; seconds the emote has been showing
+  let lastYaw = 0, turnCur = 0; // the target's yaw last frame; its smoothed turn rate (rad/s)
   let fallMix = 0;          // 0 = shoulder view, 1 = looking down at my own fallen character
   let fadeCur = 1, hidden = false, fadedChar = null;
   let tucked = false;       // the shoulder offset is being held in so the camera can stay back (see leg 1)
@@ -301,6 +314,40 @@ export function createController(game) {
     return d;
   }
 
+  // The furthest the camera should sit given what the turn in progress (omega, rad/s) is about to swing it into:
+  // each feeler's reach, plus FEELER_SPEED metres for every second the turn needs to get there. Unlike the reach
+  // itself this shrinks smoothly as an edge comes nearer. Leaves dir, sideV and pivot changed: the caller sets them again.
+  function feel(colliders, yaw, pitch, omega, sideSign, sideLen, upWant, wantDist, radius, limit) {
+    const F = TUNE.FEELERS, sgn = omega < 0 ? -1 : 1, perRad = TUNE.FEELER_SPEED / Math.abs(omega);
+    for (let i = 0; i < F.length; i++) {
+      const add = perRad * F[i];
+      if (add >= limit) break;                                  // feelers this far round cannot lower it any more
+      const y = yaw + sgn * F[i];
+      lookDir(y, pitch, dir); sideV.set(Math.cos(y) * sideSign, 0, -Math.sin(y) * sideSign);
+      let frac = 0;
+      if (sideLen > 1e-4 && sideFrac > 0) {
+        const len = sideLen * sideFrac, t = sweepBox(colliders, head, sideV, len, radius);
+        frac = sideFrac * (t < len ? Math.max(0, t - TUNE.SKIN) / len : 1);
+      }
+      const dk = reach(colliders, frac, sideLen, upWant, wantDist, radius) + add;
+      if (dk < limit) limit = dk;
+    }
+    return limit;
+  }
+  // The same for the sideways leg: the fraction of the shoulder offset to use, given what the turn would squeeze it to.
+  function feelSide(colliders, yaw, omega, sideSign, sideLen, radius) {
+    const F = TUNE.FEELERS, sgn = omega < 0 ? -1 : 1, perRad = TUNE.FEELER_SPEED / Math.abs(omega) / sideLen; let limit = 1;
+    for (let i = 0; i < F.length; i++) {
+      const add = perRad * F[i];
+      if (add >= limit) break;
+      const y = yaw + sgn * F[i];
+      tmp.set(Math.cos(y) * sideSign, 0, -Math.sin(y) * sideSign);
+      const t = sweepBox(colliders, head, tmp, sideLen, radius), fk = (t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen) / sideLen + add;
+      if (fk < limit) limit = fk;
+    }
+    return limit;
+  }
+
   function updateCamera(dt, target, spectate) {
     const colliders = game.world.colliders;
     head.set(target.pos.x, target.pos.y + CFG.EYE_HEIGHT, target.pos.z);
@@ -314,6 +361,11 @@ export function createController(game) {
     else mix = clamp(mix + (emoting ? dt : -dt) / TUNE.EMOTE_BLEND, 0, 1);
     if (emoting) emoteT += dt; else if (mix === 0) emoteT = 0;
     const e = smooth(mix);
+    // how fast the view is turning (smoothed: mouse movement arrives in lumps)
+    let turn = cut || !(dt > 1e-5) ? 0 : (target.yaw - lastYaw) / dt; lastYaw = target.yaw;
+    if (Math.abs(turn) > 40) turn = 0;
+    turnCur = cut ? 0 : turnCur + (turn - turnCur) * expo(25, dt);
+    const feeling = TUNE.FEELERS.length > 0 && e < 0.5 && Math.abs(turnCur) > TUNE.FEELER_MIN_TURN;
     const fallen = target.alive === false && !spectate;
     fallMix = cut && !fallen ? 0 : clamp(fallMix + (fallen ? dt : -dt) / TUNE.FALL_BLEND, 0, 1);
     const fe = smooth(fallMix);
@@ -350,7 +402,9 @@ export function createController(game) {
       sideV.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1);
       const t = sweepBox(colliders, head, sideV, sideLen, radius);
       fAllowed = (t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen) / sideLen;
-      f = cut ? fAllowed : Math.min(fAllowed, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+      const fLim = feeling ? Math.min(fAllowed, feelSide(colliders, yaw, turnCur, sideWant < 0 ? -1 : 1, sideLen, radius)) : fAllowed;
+      f = cut ? fLim : sideFrac > fLim ? Math.max(fLim, sideFrac - TUNE.FEELER_IN_RATE / sideLen * dt) : Math.min(fLim, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+      if (f > fAllowed) f = fAllowed;
       // ---- tuck the shoulder in rather than lose the distance ----
       // Going through a doorway the shoulder-side camera cannot follow (the jamb is in its way), and the only other
       // answer is to jump right up to the head and creep back out. If the camera could stay back by sitting closer
@@ -366,7 +420,7 @@ export function createController(game) {
             const need = Math.min(good, d0 - 0.15); let lo = 0, hi = f;
             if (reach(colliders, hi, sideLen, upBase + liftCur, wantDist, radius) < need) {
               for (let i = 0; i < 5; i++) { const mid = (lo + hi) * 0.5; if (reach(colliders, mid, sideLen, upBase + liftCur, wantDist, radius) >= need) lo = mid; else hi = mid; }
-              f = lo;
+              f = cut ? lo : Math.max(lo, sideFrac - TUNE.TUCK_IN_RATE * dt);
             }
           }
         }
@@ -377,8 +431,17 @@ export function createController(game) {
     // ---- leg 2: up (or down, for the emote framing); leg 3: back along the view direction ----
     const liftWant = TUNE.SQUEEZE_LIFT * (1 - sideFrac) * (1 - e) * Math.abs(shoulderCur);
     liftCur = cut ? liftWant : liftCur + (liftWant - liftCur) * expo(10, dt);
+    let soft = wantDist;
+    if (feeling) {
+      soft = feel(colliders, yaw, pitch, turnCur, sideWant < 0 ? -1 : 1, sideLen, upBase + liftCur, wantDist, radius, wantDist);
+      lookDir(yaw, pitch, dir); if (sideLen > 1e-4) sideV.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1); else sideV.set(0, 0, 0);
+    }
     const allowed = reach(colliders, sideLen > 1e-4 ? sideFrac : 0, sideLen, upBase + liftCur, wantDist, radius, true);
-    let d = cut ? allowed : Math.min(allowed, distCur + (wantDist - distCur) * expo(TUNE.EASE_OUT_RATE, dt));
+    // out: eased. In, ahead of an edge the view is turning towards: quick but not instant. In, because something
+    // is actually in the way: at once.
+    const lim = Math.min(allowed, soft);
+    let d = cut ? lim : distCur > lim ? Math.max(lim, distCur - TUNE.FEELER_IN_RATE * dt) : Math.min(lim, distCur + (wantDist - distCur) * expo(TUNE.EASE_OUT_RATE, dt));
+    if (d > allowed) d = allowed;
     camPos.copy(pivot).addScaledVector(dir, -d);
     // ---- keep the character in sight: the head must see the camera ----
     if (!losClear(colliders, camPos)) {

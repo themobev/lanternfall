@@ -291,6 +291,24 @@ const camera = await p.evaluate(() => {
     out.door.push(run([x, 19], 0, ['KeyW'], 110, 0, sh));           // walking out, facing the street
     out.door.push(run([x, 13.6], 0, ['KeyS'], 72, 0, sh));         // backing in while watching the street
   }
+  // turning on the spot beside windows, the doorway and the bales: how often the camera moves more than 0.6 m in one
+  // frame beyond what the turn itself explains, with the look-ahead (TUNE.FEELERS) and without it
+  const P = new T.Vector3(), TU = g.controller.TUNE;
+  const jumps = () => { let n = 0;
+    for (const at of [[-3, 16.8], [3, 16.75], [0, 16.1], [0, 15.7], [3.6, 6.1], [4.3, 18.5], [-0.9, 16.6], [0, 17.2]]) for (const sh of [1, -1]) for (const rate of [1.5, -1.5]) {
+      me.pos.set(at[0], 0, at[1]); me.yaw = 0; me.pitch = 0; g.controller.shoulder = sh; g.time += 1;
+      for (let i = 0; i < 20; i++) __duel.step(1 / 60);
+      P.copy(cam.position);
+      for (let i = 0; i < 270; i++) {
+        me.yaw += rate / 60; __duel.step(1 / 60); if (clips()) out.clip++;
+        const a = rate / 60, c = Math.cos(a), s = Math.sin(a), rx = P.x - me.pos.x, rz = P.z - me.pos.z;
+        if (Math.hypot(cam.position.x - (me.pos.x + rx * c + rz * s), cam.position.y - P.y, cam.position.z - (me.pos.z - rx * s + rz * c)) > 0.6) n++;
+        P.copy(cam.position);
+      }
+    }
+    return n; };
+  out.jumps = jumps();
+  const F = TU.FEELERS, TR = TU.TUCK_IN_RATE; TU.FEELERS = []; TU.TUCK_IN_RATE = 1e9; out.jumpsBefore = jumps(); TU.FEELERS = F; TU.TUCK_IN_RATE = TR;
   // turning on the spot, looking up and down, in the tight places
   for (const at of [[-3, 16.8], [3, 16.75], [0, 16.1], [4.4, 22.6], [-4.5, 16.7], [3.6, 6.1], [4.3, 18.5], [0.5, 16.6]]) for (const sh of [1, -1]) out.clip += run(at, 0, [], 200, 3.2, sh).clip;
   return out;
@@ -298,6 +316,8 @@ const camera = await p.evaluate(() => {
 const worst = camera.door.reduce((a, r) => ({ clip: a.clip + r.clip, minDist: Math.min(a.minDist, r.minDist), maxJump: Math.max(a.maxJump, r.maxJump), hidden: a.hidden + r.hidden }), { clip: 0, minDist: 9, maxJump: 0, hidden: 0 });
 note('door runs: ' + JSON.stringify(camera.door.map((r) => [+r.minDist.toFixed(2), +r.maxJump.toFixed(2), r.hidden])));
 check('through the doorway (in, out, backing in; both shoulders) the camera stays back and never jumps to the head', worst.minDist > 1.4 && worst.maxJump < 0.45 && worst.hidden === 0, worst);
+note('turning beside openings: ' + camera.jumps + ' single-frame camera jumps over 0.6 m (' + camera.jumpsBefore + ' without the look-ahead)');
+check('turning beside a window or the doorway, the camera comes in ahead of the frame instead of snapping', camera.jumps <= 3 && camera.jumpsBefore >= 20, [camera.jumps, camera.jumpsBefore]);
 check('the camera is never inside geometry: doorway runs and turning on the spot in tight places', worst.clip === 0 && camera.clip === 0, [worst.clip, camera.clip]);
 
 // ---- an error in one module does not stop the frame loop, and is reported once ----
