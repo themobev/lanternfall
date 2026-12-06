@@ -19,6 +19,7 @@ import { CFG } from './config.js';
 import { raycast, rayHitsPlayer } from './physics.js';
 
 export const TUNE = {
+  PEEK_DIST: 1.6,          // m: a blocker this close to the gun, with the dot clear beyond it, is shot past (see solveShot step 4)
   // --- aiming ---
   CHEST_HEIGHT: 1.25,     // m above the feet: where the "is the gun behind a wall" check starts from
   AIM_FAR: 150,           // m: where the dot is taken to point when it is on open sky
@@ -347,6 +348,12 @@ export function createPistol(game) {
     const tMuz = vC.copy(vMuz).sub(aim.origin).dot(vA);
     vT.copy(aim.origin).addScaledVector(vA, Math.max(tSkip + tHit, tMuz + TUNE.MIN_CONVERGE));
     vO.copy(vMuz); vD.copy(vT).sub(vMuz).normalize();
+
+    // 4. Peeking: the dot can be clear of a door jamb or window sill while the hip-height gun is still behind it.
+    //    If something stops the bullet close to the gun although the sight line is open well beyond it, fire along
+    //    the sight line instead, so what the dot shows is what the shot does.
+    const toTarget = vT.distanceTo(vMuz), near = Math.min(TUNE.PEEK_DIST, toTarget - 0.05);
+    if (near > 0 && tHit > TUNE.PEEK_DIST && raycast(colliders(), vMuz, vD, near)) { vO.copy(vStart); vD.copy(vA); }
   }
 
   // ------------------------------------------------------------------ bullets

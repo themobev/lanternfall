@@ -11,6 +11,7 @@ import { createAudio } from './audio.js';
 import { createMatch } from './match.js';
 import { createLobby } from './lobby.js';
 import { createHud } from './hud.js';
+import { createBot } from './bot.js';
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -27,7 +28,8 @@ const game = {
   inMatch: false,     // false while the lobby is showing
   me: makePlayer('me'), foe: makePlayer('foe'),
   bot: null,          // set to { update(dt) } while playing the practice bot
-  // Events: shot {who, shot} | hit {victim} | roundStart | roundEnd {winner} | matchEnd {won} | dash {who}
+  // Events: shot {who, shot} | hit {victim, info} | countdown {round} | roundStart {round} |
+  //   roundEnd {winner, loser, draw, round} | matchEnd {won} | dash {who} | chat {who, text}
   on(name, fn) { (handlers[name] || (handlers[name] = [])).push(fn); },
   emit(name, data) { for (const fn of handlers[name] || []) fn(data || {}); },
 };
@@ -42,6 +44,23 @@ game.match = createMatch(game);
 game.hud = createHud(game);
 game.lobby = createLobby(game);
 game.pistol.onHit = (victim, info) => game.match.playerHit(victim, info);
+const bot = createBot(game);
+game.startBot = () => { bot.start(); game.bot = bot; };   // called by match.js when a practice match begins
+game.stopBot = () => { game.bot = null; bot.stop(); };
+
+// Footsteps and dash sounds for both players (the local player's are centred, the opponent's are positioned).
+const STEP_EVERY = 2.1; // metres of travel between footfalls
+const feet = { me: { d: 0, x: 0, z: 0, dash: 0 }, foe: { d: 0, x: 0, z: 0, dash: 0 } };
+function footsteps(p) {
+  const f = feet[p.id], moved = Math.hypot(p.pos.x - f.x, p.pos.z - f.z);
+  f.x = p.pos.x; f.z = p.pos.z;
+  const opts = p === game.me ? undefined : { pos: p.pos };
+  if (p.dashT > 0 && f.dash <= 0) game.sfx('dash', opts);
+  f.dash = p.dashT;
+  if (!p.alive || moved > 3 || p.dashT > 0) { f.d = 0; return; } // dead, teleported or mid-dash
+  f.d += moved;
+  if (f.d >= STEP_EVERY) { f.d = 0; game.sfx('step', opts); }
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -69,6 +88,7 @@ function step(dt) {
     if (act && controller.input.fire) tryFire();
     if (game.bot) game.bot.update(dt);
     pistol.update(dt);
+    footsteps(me); footsteps(foe);
   }
   chars.me.group.visible = chars.foe.group.visible = game.inMatch;
   chars.me.update(dt, game.time, me); chars.foe.update(dt, game.time, foe);

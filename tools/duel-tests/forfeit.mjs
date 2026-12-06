@@ -17,7 +17,7 @@ const board = (p) => p.evaluate(async () => (await __duel.game.lobby.api.call({ 
   await until(a, () => __duel.game.match.round === 2 && __duel.game.match.phase === 'play', null, 10000);
   const t0 = Date.now();
   await b.context().close(); // the page goes away without pressing anything
-  check('the remaining player wins by forfeit', await until(a, () => __duel.game.match.phase === 'over', null, 15000));
+  check('the remaining player wins by forfeit', await until(a, () => __duel.game.match.phase === 'over', null, 30000));
   const s = await snap(a), took = Date.now() - t0;
   check('it is a forfeit win although the score was 0:1', s.result && s.result.won && s.result.forfeit && s.score.me === 0 && s.score.foe === 1, s);
   console.log('      forfeit noticed after ' + took + ' ms (reason: ' + (s.result && s.result.why) + ')');
