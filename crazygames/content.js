@@ -415,7 +415,7 @@ function telesGround(t){
     else if(k===3){if(o.t>=o.warm)continue;const u=o.t/o.warm;for(let i=0;i<o.arms;i++){const a=o.a+i*TAU/o.arms,dx=Math.cos(a),dy=Math.sin(a);cBand(o.x,o.y,dx,dy,o.e.r,o.len,3,RED,.1+.14*u);cDash(o.x,o.y,dx,dy,o.e.r,o.len,1,RED,.45+.5*u,7,t*30);}}
     else if(k===4){if(o.done)continue;const u=Math.min(1,o.t/o.dur);cDisc(o.x,o.y,o.r,PALE,.16+.1*u);cRing(o.x,o.y,o.r,PALE,1,0,0,1.6);cRing(o.x,o.y,o.r+3+(1-u)*60,RED,.45+.5*u,24,t*.3,1.6);
       if(fxv>.3)cGlow(GLOW.lamp,o.x,o.y,.5);}
-    else if(k===5){const u=REDUCED?.5:(o.t*1.2)%1;cRing(o.x,o.y,150*(1-u)+20,'#7fd6e8',.55*u,18,t*.2,1.3);cRing(o.x,o.y,150*(1-(u+.5)%1)+20,'#7fd6e8',.3,18,-t*.2,1.3);}
+    else if(k===5){const u=REDUCED?.5:(o.t*1.2)%1;cRing(o.x,o.y,150*(1-u)+20,'#7fd6e8',.3+.5*u,18,t*.2,1.6);cRing(o.x,o.y,150*(1-(u+.5)%1)+20,'#7fd6e8',.3+.5*((u+.5)%1),18,-t*.2,1.6);}
   }
 }
 function telesTop(t){
@@ -445,8 +445,8 @@ function ground(cx,cy){
     else cSpr(CSP.stone[(ft*1.2+o.x|0)&1],o.x,o.y+OBY.stone);}
   const lh=c.lh;if(cSee(lh.x,lh.y,70)){cShadow(lh.x,lh.y+4,38);if(lh.open&&!lh.used)cRing(lh.x,lh.y,24,PALE,.9,12,t*.2,1.4);cSpr(CSP.light[lh.lit?2+((ft*4|0)&1):lh.open?1:0],lh.x,lh.y-26);}
   for(const q of c.tr)if(cSee(q.x,q.y,8))cSpr(SP.flame[((ft*7+q.x)|0)&3],q.x,q.y-2,false,1,Math.min(1,q.life));
-  for(const e of c.bl)if((e.st===11||e.st===12)&&cSee(e.x,e.y,20)){cShadow(e.x,e.y+3,22);cSpr(CSP.mound[(ft*8|0)&1],e.x,e.y);}
   telesGround(t);
+  for(const e of c.bl)if((e.st===11||e.st===12)&&cSee(e.x,e.y,20)){cShadow(e.x,e.y+3,22);cSpr(CSP.mound[(ft*8|0)&1],e.x,e.y);}
   if(c.has.still&&c.stillT>=.5)cRing(p.x,p.y+6,9,'#63d6c1',.75,6,t*.4,1.2);
 }
 function draw(cx,cy){

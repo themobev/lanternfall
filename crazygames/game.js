@@ -91,7 +91,7 @@ const ET={
   maw:{spr:SP.maw,hp:320,spd:24,dmg:22,xp:60,r:17,from:1e9,w:0},
 };
 /* four difficulty tints of every enemy; hueSpr() lives in art.js and repaints the sprite with a shifted palette */
-for(const k in ET){const sp=ET[k].spr;ET[k].tiers=[0,150,265,45].map(deg=>{const a=sp.map(s=>hueSpr(s,deg));a.cyc=sp.cyc;a.fps=sp.fps;return a;});}
+for(const k in ET){const sp=ET[k].spr;ET[k].tiers=[0,1,2,3].map(deg=>{const a=sp.map(s=>hueSpr(s,deg));a.cyc=sp.cyc;a.fps=sp.fps;return a;});}
 /* ---------- game state ---------- */
 let G=null,state='title',FAST=false;
 const keys={};const joy={x:0,y:0,on:false,ox:0,oy:0,id:-1};
@@ -429,7 +429,7 @@ function draw(){
       ds(s,p.x,p.y-1,p.left,p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
     if(e.sc<.1)continue;   /* a boss under the ground or between places */
     const s=enemyFrame(e,T),hh=s.h*e.sc/2,oy=(e.d.oy||0)*e.sc;
-    if(e.elite||e.boss){const g=e.boss&&(e.rage||e.rg)?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.6:.55+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
+    if(e.elite||e.boss){const g=e.boss&&(e.rage||e.rg)?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.8:.75+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
     ds(s,e.x,e.y-e.air-oy,p.x<e.x,e.flash>(e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4?9:.04),e.sc);
     if(e.boss&&e.st===1){ctx.fillStyle='rgba(255,106,85,.85)';const d=Math.max(2,Math.round(Z*1.2));for(let q=24;q<170;q+=5)ctx.fillRect(Math.round((e.x+e.dx*q)*Z),Math.round((e.y+e.dy*q)*Z),d,d);}
     if(e.type==='gazer'&&e.st){
