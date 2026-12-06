@@ -444,7 +444,7 @@ function ground(cx,cy){
     cShadow(o.x,o.y+4,OBW[k]);
     if(k==='beacon'){const on=o.st&&o.pr>0;cRing(o.x,o.y,44,'#f4b740',o.st?.9:.45,18,t*.05,1.4);if(o.st)cDisc(o.x,o.y,44,'#f4b740',.05);cSpr(CSP.beacon[on?1+((ft*8|0)&3):0],o.x,o.y+OBY.beacon);}
     else if(k==='shrine'){if(o.st===1){cDisc(o.x,o.y,17,'#b79cff',.12);cRing(o.x,o.y,17+(REDUCED?0:Math.sin(t*6)*2),'#b79cff',.85,0,0,1.4);}cSpr(CSP.shrine[o.st===1?1+((ft*3|0)&1):0],o.x,o.y+OBY.shrine,false,1,o.st===2?.5:1);}
-    else if(k==='vault'){cRing(o.x,o.y+2,16,'#7fd6e8',o.ch>0?.9:.35,10,t*.1,1.2);cSpr(CSP.vault[0],o.x,o.y+OBY.vault);}
+    else if(k==='vault'){cRing(o.x,o.y,16,'#7fd6e8',o.ch>0?.9:.35,10,t*.1,1.2);cSpr(CSP.vault[0],o.x,o.y+OBY.vault);}
     else cSpr(CSP.stone[(ft*1.2+o.x|0)&1],o.x,o.y+OBY.stone);}
   const lh=c.lh;if(cSee(lh.x,lh.y,70)){cShadow(lh.x,lh.y+4,38);if(lh.open&&!lh.used)cRing(lh.x,lh.y,24,PALE,.9,12,t*.2,1.4);cSpr(CSP.light[lh.lit?2+((ft*4|0)&1):lh.open?1:0],lh.x,lh.y-26);}
   for(const q of c.tr)if(cSee(q.x,q.y,8))cSpr(SP.flame[((ft*7+q.x)|0)&3],q.x,q.y-2,false,1,Math.min(1,q.life));
@@ -460,7 +460,7 @@ function draw(cx,cy){
     else if(k==='vault'){const s=''+o.cost,w=s.length*FW/Z;cSpr(SP.coin.fr[0],o.x-w/2-3,o.y-20);cNum(s,o.x+3,o.y-23,G.gold>=o.cost?1:2);if(o.ch>0)bar(o.x-10,o.y+6,20,o.ch/1.2,'#7fd6e8','#c8f4ff');}}
   if(fxv>.05){for(const o of c.dn)if(o.k==='beacon'&&cSee(o.x,o.y,40))cGlow(GLOW.gold,o.x,o.y-18,.5);
     const lh=c.lh;if(lh.lit&&cSee(lh.x,lh.y,120)){const a=REDUCED?.6:t*.5,lx=lh.x,ly=lh.y-47;cGlow(GLOW.lamp,lx,ly,.9);
-      if(fxv>.3){ctx.globalCompositeOperation='lighter';for(const s of[0,Math.PI]){const b=a+s,x1=lx+Math.cos(b-.16)*170,y1=ly+Math.sin(b-.16)*60,x2=lx+Math.cos(b+.16)*170,y2=ly+Math.sin(b+.16)*60;cQuad(lx,ly-1,x1,y1,x2,y2,lx,ly+1,'#ffd890',.1*fxv);}ctx.globalCompositeOperation='source-over';}}}
+      if(fxv>.3){ctx.globalCompositeOperation='lighter';for(const s of[0,Math.PI]){const b=a+s,x1=lx+Math.cos(b-.16)*170,y1=ly+Math.sin(b-.16)*60,x2=lx+Math.cos(b+.16)*170,y2=ly+Math.sin(b+.16)*60;cQuad(lx,ly-1,x1,y1,x2,y2,lx,ly+1,'#ffd890',.06*fxv);}ctx.globalCompositeOperation='source-over';}}}
 }
 function hud(cx,cy){
   const c=G.c;if(!c)return;const lh=c.lh;

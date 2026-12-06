@@ -36,6 +36,12 @@
       with world numbers directly, the canvas is in art pixels (world * Z).
    Icons for the DOM come from url(sprite); a sprite may carry a nicer `.icon` sprite. Icons are 20 px tiles
    (2 px per unit) and the CSS shows them at 20 px or 40 px, so keep icon sprites at 10 x 10 units or less.
+   Bosses, objective structures, relic and charm icons live in content_art.js (same painter API, loaded right after this
+   file); content.js draws them and its telegraphs through the c* helpers at the end of that file, in three passes that
+   draw() in game.js calls: LFC.ground (under the actors), LFC.draw (over them) and LFC.hud (screen space).
+   An enemy type may carry oy (its painter's origin sits that many units below the middle of its box) and fy (where its
+   feet are, for the shadow); a painter that needs head-room shifts itself with P.oy+=n. Scale 2 is the elite size and
+   gets a gold rim automatically (bakeHi). Tier tints are colour families, see TIER.
    Sprites no longer have .im / .wh canvases; always draw through ds(). Sprites are painted on first use (and
    pre-painted in idle time by warm()), then kept as small canvases, one per facing and flash state.
    ==================================================================================== */
@@ -466,13 +472,7 @@ function pCandleI(P,c,f){P.part(()=>{P.e(0,4,3.2,.9,c.d,2);});
   P.dot(0,-1.5,.4,.9,KR,0);
   P.fn(-2,-4.8,2,-1.6,(x,y)=>{const t=(y+4.7)/2.9;if(t<0||t>1)return 0;const w=1.25*(t>.6?Math.sqrt(Math.max(0,1-((t-.6)/.4)*((t-.6)/.4))):t/.6),xx=Math.abs(x);return xx>w?0:xx<w*.45&&t>.5?c.Y[3]:c.y[2];});
   P.halo([226,85,62],[60,25]);}
-/* charms: an engraved tablet in the charm's colour; pat is the 3x3 mark */
-function pRune(P,c,f,s){const pat=s.def._pat;
-  P.part(()=>{P.r(-4.5,-4.5,4.5,4.5,c.c,2,1.5);
-    P.clip(()=>{P.r(-4.5,3.5,4.5,4.5,c.c,0);P.r(-4.5,-4.5,4.5,-4,c.c,4);P.r(-3.5,-3.5,3.5,3,c.c,3,.8);
-      for(let i=0;i<9;i++)if(pat[i]==='x')P.dot((i%3-1)*2,((i/3|0)-1)*2-.25,1.5,1.5,c.c,0);});});
-}
-function rune(pat,col){const s=psp(10,10,pRune,{c:col,_pat:pat});return s;}
+/* charm icons are small pictures now; their painters (CHP) sit beside the relic icons in content_art.js */
 
 /* ---------- sprite table ---------- */
 const fan=(w,h,p,d,n)=>{const a=anim(w,h,p,d,n);a[0].fr=a;return a[0];};

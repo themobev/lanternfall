@@ -337,7 +337,7 @@ const CSP={
   burr:anim(8,8,pBurr,{r:'#8a7a3a',e:'#ff5a4a'},2),wax:anim(8,8,pWax,{w:'#f0e2b0',o:'#e2653e',y:'#ffd24a'},2),feather:anim(9,9,pFeather,{b:'#a8c0e0',e:'#ff5a4a'},16),
   bubble:anim(8,8,pBubble,{g:'#4fd0d0'},2),mote:anim(8,9,pMote,{v:'#8a5fd0'},2),
 };
-CSP.keeper.lit=CSP.keeper.rage;CSP.keeper.mid=anim(20,20,pHero,Object.assign({},KEEPER,{_ph:1}),4,1);CSP.keeper.mid.fps=6;CSP.champ.fps=6;
+CSP.keeper.mid=anim(20,20,pHero,Object.assign({},KEEPER,{_ph:1}),4,1);CSP.keeper.mid.fps=6;CSP.champ.fps=6;
 const CRI={};for(const k in RELP)CRI[k]=psp(10,10,RELP[k],RELC);
 CSP.seal=anim(10,10,pSeal,{y:'#f4b740',d:'#4a5a56'},2);
 
@@ -364,8 +364,9 @@ function cDash(x,y,dx,dy,a,b,th,col,al,gap,ph){ctx.globalAlpha=al;ctx.fillStyle=
   for(let q=a;q<b;q+=st){if(gap&&(((q-ph)%gap)+gap)%gap>gap*.55)continue;const px=x+dx*q,py=y+dy*q;if(px<cVX0-2||px>cVX1+2||py<cVY0-2||py>cVY1+2)continue;ctx.rect(Math.round(px*Z)-h,Math.round(py*Z)-h,t,t);}
   ctx.fill();ctx.globalAlpha=1;}
 /* a ring with one open arc (centre angle ga, half width gw); th = thickness */
-function cArc(x,y,r,col,al,ga,gw,th){if(r<1)return;ctx.globalAlpha=al;ctx.fillStyle=col;const t=Math.max(1,Math.round(th*Z)),h=t>>1,n=Math.max(16,Math.ceil(r*TAU/(th*.45)));ctx.beginPath();
-  for(let i=0;i<n;i++){const a=i/n*TAU;let da=a-ga;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)<gw)continue;const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;if(px<cVX0-3||px>cVX1+3||py<cVY0-3||py>cVY1+3)continue;ctx.rect(Math.round(px*Z)-h,Math.round(py*Z)-h,t,t);}
+function cArc(x,y,r,col,al,ga,gw,th){if(r<1)return;ctx.globalAlpha=al;ctx.fillStyle=col;const t=Math.max(1,Math.round(th*Z)),h=t>>1,n=Math.max(16,Math.ceil(r*TAU/(th*.7))),st=TAU/n,c1=Math.cos(st),s1=Math.sin(st),
+    g0=((ga%TAU)+TAU)%TAU,x0=cVX0-3,x1=cVX1+3,y0=cVY0-3,y1=cVY1+3;let cs=1,sn=0;ctx.beginPath();
+  for(let i=0;i<n;i++){const px=x+cs*r,py=y+sn*r,q=cs*c1-sn*s1;sn=sn*c1+cs*s1;cs=q;if(px<x0||px>x1||py<y0||py>y1)continue;let da=Math.abs(i*st-g0);if(da>Math.PI)da=TAU-da;if(da<gw)continue;ctx.rect(Math.round(px*Z)-h,Math.round(py*Z)-h,t,t);}
   ctx.fill();ctx.globalAlpha=1;}
 function cNum(str,x,y,ci){drawNum(str,x,y,ci||0);}
 /* paint a boss's frames a few milliseconds at a time before it walks into view */
