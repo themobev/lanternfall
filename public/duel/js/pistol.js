@@ -19,7 +19,7 @@
 // thing, heading into it, so it can never come out the far side.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { raycast, rayHitsPlayer, sweepBox } from './physics.js';
+import { raycast, rayHitsPlayer, sweepBox, makeHit } from './physics.js';
 
 export const TUNE = {
   // --- peeking (see solveShot step 4) ---
@@ -44,6 +44,9 @@ export const TUNE = {
   TRACER_WIDEN: 0.003,    // extra width per metre from the camera so distant shots stay visible
   TRACER_FADE: 0.16,      // s: how long the trail lingers after the bullet stops
   TRACER_COLOR: 0xffd27a,
+  PEEK_TRACER_SKIP: 1.6,  // m: a sight-line (peek) shot starts beside the shooter's shoulder, not at the gun. Its trail is
+                          //    drawn only from this far along, so it is seen leaving past the cover rather than
+                          //    appearing next to the head (the path itself is untouched; 0 draws all of it)
   // --- muzzle flash ---
   FLASH_TIME: 0.065,      // s
   FLASH_SIZE: 0.6,        // m
@@ -89,6 +92,7 @@ export function createPistol(game) {
   const vN = new THREE.Vector3(), vP = new THREE.Vector3(), vQ = new THREE.Vector3(), vE = new THREE.Vector3(), vAim = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), qRoll = new THREE.Quaternion();
   const m4 = new THREE.Matrix4(), qM = new THREE.Quaternion(), sM = new THREE.Vector3();
+  const hitA = makeHit(), hitB = makeHit(), hitC = makeHit(); // reused ray results: the dot's ray, the chest-to-gun ray, a bullet's step
 
   // ------------------------------------------------------------------ particles (one draw call for everything)
   const NP = TUNE.MAX_PARTICLES;
@@ -344,7 +348,7 @@ export function createPistol(game) {
     if (tSkip > 1e-4 && sweepBox(colliders(), aim.origin, vA, tSkip, 0) < tSkip) tSkip = 0;
     vStart.copy(aim.origin).addScaledVector(vA, tSkip);
     let tHit = TUNE.AIM_FAR;
-    const h = raycast(colliders(), vStart, vA, tHit); if (h) tHit = h.t;
+    const h = raycast(colliders(), vStart, vA, tHit, hitA); if (h) tHit = h.t;
     for (let i = 0; i < players.length; i++) {
       const p = players[i]; if (p === shooter || p.alive === false) continue;
       const tp = rayHitsPlayer(vStart, vA, tHit, p); if (tp !== null && tp < tHit) tHit = tp;
@@ -359,7 +363,7 @@ export function createPistol(game) {
     let w = null;
     if (reach > 1e-4) {
       vC.multiplyScalar(1 / reach);
-      w = raycast(colliders(), vChest, vC, reach); let tb = w ? w.t : reach, body = false;
+      w = raycast(colliders(), vChest, vC, reach, hitB); let tb = w ? w.t : reach, body = false;
       for (let i = 0; i < players.length; i++) {
         const p = players[i]; if (p === shooter || p.alive === false) continue;
         const tp = rayHitsPlayer(vChest, vC, tb, p); if (tp !== null && tp <= tb) { tb = tp; body = true; }
@@ -415,6 +419,8 @@ export function createPistol(game) {
     b.state = 1; b.pos.copy(o); b.dir.copy(d); b.owner = owner; b.left = CFG.BULLET_RANGE; b.travel = 0; b.tail = 0; b.fade = 0;
     b.whizzed = false; b.born = game.time; b.mat.opacity = 1; b.mesh.visible = false;
     b.mesh.quaternion.setFromUnitVectors(Z, d);
+    const mz = owner && owner.muzzle;
+    if (mz && Number.isFinite(mz.x + mz.y + mz.z) && mz.distanceToSquared(o) > 0.0625 && mz.distanceToSquared(o) < 2.25) b.tail = TUNE.PEEK_TRACER_SKIP; // not from the gun: a peek shot
     // The flash belongs at the gun. A peek shot starts on the sight line beside the shoulder instead, so show the
     // flash at the barrel all the same (unless the barrel is buried in the cover being peeked round).
     const m = owner && owner.muzzle;
@@ -429,7 +435,7 @@ export function createPistol(game) {
   function flyBullet(b, dt) {
     const step = Math.min(b.left, CFG.BULLET_SPEED * dt);
     // Swept test over the whole step, so nothing thin can be skipped however long the frame was.
-    const w = raycast(colliders(), b.pos, b.dir, step);
+    const w = raycast(colliders(), b.pos, b.dir, step, hitC);
     let t = w ? w.t : step, victim = null;
     for (let i = 0; i < players.length; i++) {
       const p = players[i]; if (p === b.owner || p.alive === false) continue;

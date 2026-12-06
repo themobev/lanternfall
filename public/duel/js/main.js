@@ -67,6 +67,7 @@ game.pistol.onHit = (victim, info) => game.match.playerHit(victim, info);
 const bot = createBot(game);
 game.startBot = () => { bot.start(); game.bot = bot; };   // called by match.js when a practice match begins
 game.stopBot = () => { game.bot = null; bot.stop(); };
+game.setBotLevel = (name) => bot.setLevel(name);          // 'easy' | 'normal' | 'hard'; returns the level now in force
 
 // Footsteps and dash sounds for both players (the local player's are centred, the opponent's are positioned).
 const feet = { me: { d: 0, x: 0, z: 0, dash: 0, opts: undefined }, foe: { d: 0, x: 0, z: 0, dash: 0, opts: { pos: game.foe.pos } } };

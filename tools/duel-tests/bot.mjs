@@ -14,7 +14,7 @@ await recordEvents(p);
 await p.click('#sandbox');
 check('practice starts from the button without a name', await until(p, () => __duel.game.inMatch && __duel.game.match.mode === 'bot'));
 let s = await snap(p);
-check('the opponent is called "Bot" and this browser decides hits on it', s.foe.name === 'Bot' && (await p.evaluate(() => __duel.game.foe.authoritative === true && __duel.game.me.authoritative === true)));
+check('the opponent is called "Bot (normal)" and this browser decides hits on it', s.foe.name === 'Bot (normal)' && (await p.evaluate(() => __duel.game.foe.authoritative === true && __duel.game.me.authoritative === true)));
 check('the player is side 0 and the bot side 1, there is no link', s.me.side === 0 && s.foe.side === 1 && s.linkKind === null);
 check('game.startBot was called once at the start', (await p.evaluate(() => __hooks.join())) === 'start');
 check('round 1 begins with a countdown at the spawns', s.round === 1 && ['countdown', 'play'].includes(s.phase) && (await p.evaluate(() => { const g = __duel.game; return g.me.pos.distanceTo(g.world.spawns[0].pos) < 0.5 && g.foe.pos.distanceTo(g.world.spawns[1].pos) < 0.5; })));

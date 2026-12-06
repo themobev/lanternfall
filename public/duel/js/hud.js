@@ -35,9 +35,19 @@ export function createHud(game) {
   const fit = () => { const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720); document.documentElement.style.setProperty('--ui', Math.max(TUNE.UI_MIN, Math.min(TUNE.UI_MAX, s || 1)).toFixed(3)); };
   window.addEventListener('resize', fit); fit();
 
-  // Only touch the page when a value actually changes.
+  // Only touch the page when a value actually changes. The functions that do the touching are made once, below
+  // (`apply`), and nothing in update() builds a string or a function unless what it shows has changed: the HUD
+  // runs every frame and must not leave garbage behind.
   const seen = {};
-  const put = (key, value, apply) => { if (seen[key] !== value) { seen[key] = value; apply(value); } };
+  const put = (key, value) => { if (seen[key] !== value) { seen[key] = value; apply[key](value); } };
+  // Has any of these values changed since the last call with this name? (Up to 12 values; no arrays are made.)
+  const memo = {}, NONE = {};
+  function differs(name, a, b, c, d, e, f, g, h, i, j, k, l) {
+    let m = memo[name]; if (!m) m = memo[name] = [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE];
+    if (m[0] === a && m[1] === b && m[2] === c && m[3] === d && m[4] === e && m[5] === f && m[6] === g && m[7] === h && m[8] === i && m[9] === j && m[10] === k && m[11] === l) return false;
+    m[0] = a; m[1] = b; m[2] = c; m[3] = d; m[4] = e; m[5] = f; m[6] = g; m[7] = h; m[8] = i; m[9] = j; m[10] = k; m[11] = l;
+    return true;
+  }
   const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
   const pips = (el, n) => { el.textContent = ''; for (let i = 0; i < n; i++) el.append(document.createElement('i')); };
   const light = (el, n, fromEnd) => { const c = el.children; for (let i = 0; i < c.length; i++) c[i].classList.toggle('on', fromEnd ? i >= c.length - n : i < n); };
@@ -104,64 +114,99 @@ export function createHud(game) {
 
   let hadMouse = false;                                   // has the mouse been captured since this match began
   let cueOn = false, cueLast = false, cueRun = 0, cueT = 0;
+  let bannerMain = '', bannerSub = '', watchText = '';
+  const sbMe = $('sb-me'), sbFoe = $('sb-foe'), pipsMe = $('pips-me'), pipsFoe = $('pips-foe'), sbRound = $('sb-round'), hp = $('hp');
+  const dashFill = $('dash-fill'), pauseTitle = $('pause-title'), pauseSub = $('pause-sub'), pauseResume = $('pause-resume');
+  const apply = {
+    title: (v) => { document.title = v; },
+    on: (v) => {
+      root.classList.toggle('hidden', !v); document.body.classList.toggle('playing', v);
+      if (!v) { document.body.classList.remove('noaim'); seen.noaim = false; closeChat(); talkLines.textContent = ''; }
+      hadMouse = false;
+      // whatever had the keyboard in the lobby (the name box, the chat box, a button) gives it up: keys now play the game
+      const a = document.activeElement; if (v && a && a !== document.body && a.blur) a.blur();
+    },
+    nm: (v) => { sbMe.textContent = v; },
+    nf: (v) => { sbFoe.textContent = v; },
+    W: (v) => { pips(pipsMe, v); pips(pipsFoe, v); seen.sm = seen.sf = -1; },
+    tint: () => { pipsMe.style.setProperty('--tint', hex(CFG.TINTS[me.side])); pipsFoe.style.setProperty('--tint', hex(CFG.TINTS[foe.side])); },
+    sm: (v) => light(pipsMe, v, true),
+    sf: (v) => light(pipsFoe, v, false),
+    rd: (v) => { sbRound.textContent = 'Round ' + v; },
+    H: (v) => { pips(hp, v); seen.hp = -1; },
+    hp: (v) => light(hp, v, false),
+    dash: (v) => { dashFill.style.transform = 'scaleX(' + (v / 50) + ')'; dashFill.parentNode.classList.toggle('ready', v >= 50); },
+    ring: (v) => { ringFill.style.strokeDashoffset = (CIRC * (1 - v / 60)).toFixed(2); ring.classList.toggle('ready', v >= 60); },
+    ringoff: (v) => ring.classList.toggle('off', v),
+    noaim: (v) => document.body.classList.toggle('noaim', v),
+    tick: (v) => { if (v) game.sfx('tick'); },                // one knock per second counted
+    bm: (v) => { if (v) bMain.textContent = v; banner.classList.toggle('on', !!v); },
+    bs: (v) => { bSub.textContent = v || ''; },
+    watch: (v) => { watching.textContent = v; watching.classList.toggle('hidden', !v); },
+    pause: (v) => pause.classList.toggle('hidden', !v),
+    ptitle: (v) => {
+      pauseTitle.textContent = v === 'x' ? 'Mouse capture unavailable' : v === 'r' ? 'Paused' : 'Click to play';
+      pauseSub.textContent = v === 'x' ? 'This browser cannot capture the mouse (pointer lock), which Dustdraw needs for looking around. Try a desktop version of Chrome, Firefox, Edge or Safari.'
+        : v === 'r' ? 'Click to carry on. The duel keeps running while this is open.' : 'Click to take the reins: the game needs your mouse. The duel is already under way.';
+      pauseResume.textContent = v === 'r' ? 'Resume' : 'Play';
+      pauseResume.classList.toggle('hidden', v === 'x');
+    },
+    cue: (v) => blocked.classList.toggle('on', v),
+    over: (v) => result.classList.toggle('hidden', !v),
+  };
+
   function update(dt = 0.016) {
     const on = game.inMatch;
     // a duel found while the player was looking at another tab: say so where they can see it, in the tab's title
-    put('title', on && document.hidden && match.mode === 'net' ? '\u25CF Your duel has started \u2013 Dustdraw' : 'Dustdraw', (v) => { document.title = v; });
-    put('on', on, (v) => { root.classList.toggle('hidden', !v); document.body.classList.toggle('playing', v); if (!v) { document.body.classList.remove('noaim'); seen.noaim = false; } if (!v) { closeChat(); talkLines.textContent = ''; } hadMouse = false;
-      // whatever had the keyboard in the lobby (the name box, the chat box, a button) gives it up: keys now play the game
-      const a = document.activeElement; if (v && a && a !== document.body && a.blur) a.blur();
-    });
+    put('title', on && document.hidden && match.mode === 'net' ? '\u25CF Your duel has started \u2013 Dustdraw' : 'Dustdraw');
+    put('on', on);
     if (!on) return;
-    const phase = match.phase, W = CFG.ROUNDS_TO_WIN;
+    const phase = match.phase;
 
     // names, round, score
-    put('nm', me.name, (v) => { $('sb-me').textContent = v; });
-    put('nf', foe.name, (v) => { $('sb-foe').textContent = v; });
-    put('W', W, (v) => { pips($('pips-me'), v); pips($('pips-foe'), v); seen.sm = seen.sf = -1; });
-    put('tint', me.side, () => { $('pips-me').style.setProperty('--tint', hex(CFG.TINTS[me.side])); $('pips-foe').style.setProperty('--tint', hex(CFG.TINTS[foe.side])); });
-    put('sm', match.score.me, (v) => light($('pips-me'), v, true));
-    put('sf', match.score.foe, (v) => light($('pips-foe'), v, false));
-    put('rd', match.round, (v) => { $('sb-round').textContent = 'Round ' + v; });
+    put('nm', me.name); put('nf', foe.name);
+    put('W', CFG.ROUNDS_TO_WIN);
+    put('tint', me.side);
+    put('sm', match.score.me); put('sf', match.score.foe);
+    put('rd', match.round);
 
     // health and dash
-    put('H', CFG.HITS_TO_KILL, (v) => { pips($('hp'), v); seen.hp = -1; });
-    put('hp', me.alive ? me.hp : 0, (v) => light($('hp'), v, false));
-    const dash = Math.max(0, Math.min(1, 1 - me.dashCd / CFG.DASH_COOLDOWN));
-    put('dash', Math.round(dash * 50), (v) => { $('dash-fill').style.transform = 'scaleX(' + (v / 50) + ')'; $('dash-fill').parentNode.classList.toggle('ready', v >= 50); });
+    put('H', CFG.HITS_TO_KILL);
+    put('hp', me.alive ? me.hp : 0);
+    put('dash', Math.round(Math.max(0, Math.min(1, 1 - me.dashCd / CFG.DASH_COOLDOWN)) * 50));
 
     // pistol-ready ring around the fixed dot: fills as the gun readies, turns brass when ready
-    const ready = Math.max(0, Math.min(1, 1 - (me.nextFireAt - game.time) / CFG.FIRE_COOLDOWN));
-    put('ring', Math.round(ready * 60), (v) => { ringFill.style.strokeDashoffset = (CIRC * (1 - v / 60)).toFixed(2); ring.classList.toggle('ready', v >= 60); });
-    put('ringoff', !(phase === 'play' && me.alive), (v) => ring.classList.toggle('off', v));
+    put('ring', Math.round(Math.max(0, Math.min(1, 1 - (me.nextFireAt - game.time) / CFG.FIRE_COOLDOWN)) * 60));
+    put('ringoff', !(phase === 'play' && me.alive));
     // no dot or ring over the emote / spectate view: there is nothing to aim at until the next round
-    put('noaim', phase === 'end' || phase === 'over', (v) => document.body.classList.toggle('noaim', v));
+    put('noaim', phase === 'end' || phase === 'over');
 
-    // banners
-    let main = '', sub = '';
-    if (phase === 'countdown') { main = 'Round ' + match.round; sub = String(Math.max(1, Math.ceil(match.countdownLeft()))); }
-    else if (phase === 'play' && performance.now() - goAt < TUNE.GO_MS) { main = TUNE.GO_WORD; sub = match.protectLeft() > 0 ? TUNE.PROTECT_NOTE : ''; }
-    else if (phase === 'end' && match.outcome) {
-      main = match.outcome === 'me' ? 'Round to you' : match.outcome === 'foe' ? 'Round to ' + foe.name : 'Both down';
-      sub = match.outcome === 'draw' ? 'No score. Play it again.' : match.score.me + ' : ' + match.score.foe;
-    }
-    put('tick', phase === 'countdown' ? sub : '', (v) => { if (v) game.sfx('tick'); }); // one knock per second counted
-    put('bm', main, (v) => { if (v) bMain.textContent = v; banner.classList.toggle('on', !!v); });
-    put('bs', main ? sub : seen.bs, (v) => { bSub.textContent = v || ''; });
-    const watch = phase === 'end' && match.spectating() && foe.alive ? 'Watching ' + foe.name : '';
-    put('watch', watch, (v) => { watching.textContent = v; watching.classList.toggle('hidden', !v); });
+    // banners (the words are rebuilt only when what they say changes)
+    let secs = 0;
+    if (phase === 'countdown') {
+      secs = Math.max(1, Math.ceil(match.countdownLeft()));
+      if (differs('banner', 1, match.round, secs)) { bannerMain = 'Round ' + match.round; bannerSub = String(secs); }
+    } else if (phase === 'play' && performance.now() - goAt < TUNE.GO_MS) {
+      const prot = match.protectLeft() > 0;
+      if (differs('banner', 2, prot)) { bannerMain = TUNE.GO_WORD; bannerSub = prot ? TUNE.PROTECT_NOTE : ''; }
+    } else if (phase === 'end' && match.outcome) {
+      if (differs('banner', 3, match.outcome, match.score.me, match.score.foe, foe.name)) {
+        bannerMain = match.outcome === 'me' ? 'Round to you' : match.outcome === 'foe' ? 'Round to ' + foe.name : 'Both down';
+        bannerSub = match.outcome === 'draw' ? 'No score. Play it again.' : match.score.me + ' : ' + match.score.foe;
+      }
+    } else if (differs('banner', 0)) bannerMain = bannerSub = '';
+    put('tick', secs);
+    put('bm', bannerMain);
+    if (bannerMain) put('bs', bannerSub);
+    const watch = phase === 'end' && match.spectating() && foe.alive;
+    if (differs('watch', watch, foe.name)) watchText = watch ? 'Watching ' + foe.name : '';
+    put('watch', watchText);
 
     // menu and result screen
     const locked = !!ctrl.input.locked;
     if (locked) hadMouse = true;
-    put('pause', running() && !locked && !match.typing, (v) => pause.classList.toggle('hidden', !v));
-    put('ptitle', ctrl.canLock === false ? 'x' : hadMouse ? 'r' : 'p', (v) => {
-      $('pause-title').textContent = v === 'x' ? 'Mouse capture unavailable' : v === 'r' ? 'Paused' : 'Click to play';
-      $('pause-sub').textContent = v === 'x' ? 'This browser cannot capture the mouse (pointer lock), which Dustdraw needs for looking around. Try a desktop version of Chrome, Firefox, Edge or Safari.'
-        : v === 'r' ? 'Click to carry on. The duel keeps running while this is open.' : 'Click to take the reins: the game needs your mouse. The duel is already under way.';
-      $('pause-resume').textContent = v === 'r' ? 'Resume' : 'Play';
-      $('pause-resume').classList.toggle('hidden', v === 'x');
-    });
+    put('pause', running() && !locked && !match.typing);
+    put('ptitle', ctrl.canLock === false ? 'x' : hadMouse ? 'r' : 'p');
 
     // "shot blocked" cue: sampled a few times a second, and it takes two samples in a row to switch on and three
     // to switch off, so it cannot flicker while the aim sweeps along an edge.
@@ -173,23 +218,23 @@ export function createHud(game) {
       cueRun = b === cueLast ? cueRun + 1 : 1; cueLast = b;
       if (b && cueRun >= TUNE.CUE_ON_SAMPLES) cueOn = true; else if (!b && cueRun >= TUNE.CUE_OFF_SAMPLES) cueOn = false;
     }
-    put('cue', cueOn, (v) => blocked.classList.toggle('on', v));
-    put('over', phase === 'over', (v) => result.classList.toggle('hidden', !v));
+    put('cue', cueOn);
+    put('over', phase === 'over');
     if (phase === 'over' && match.result) {
       const r = match.result, rm = match.rematch, bot = match.mode === 'bot';
-      const subText = r.forfeit ? foe.name + (r.why === 'left' ? ' left the match, so the win is yours.' : ' dropped out of the match, so the win is yours.')
-        : r.won ? 'You outdrew ' + foe.name + '.' : foe.name + ' outdrew you.';
-      const note = bot ? '' : match.peerGone ? (r.forfeit ? '' : foe.name + ' has left.')
-        : rm.mine ? 'Waiting for ' + foe.name + ' to agree…' : rm.theirs ? foe.name + ' wants a rematch.' : '';
-      put('res', [r.won, subText, note, match.score.me, match.score.foe, bot, rm.possible, rm.mine].join('|'), () => {
+      if (differs('res', r.won, r.forfeit, r.why, match.peerGone, rm.mine, rm.theirs, rm.possible, bot, match.score.me, match.score.foe, foe.name)) {
+        const subText = r.forfeit ? foe.name + (r.why === 'left' ? ' left the match, so the win is yours.' : ' dropped out of the match, so the win is yours.')
+          : r.won ? 'You outdrew ' + foe.name + '.' : foe.name + ' outdrew you.';
+        const note = bot ? '' : match.peerGone ? (r.forfeit ? '' : foe.name + ' has left.')
+          : rm.mine ? 'Waiting for ' + foe.name + ' to agree\u2026' : rm.theirs ? foe.name + ' wants a rematch.' : '';
         result.classList.toggle('won', r.won); result.classList.toggle('lost', !r.won);
         $('res-title').textContent = r.won ? 'Victory' : 'Defeat';
         $('res-score').textContent = match.score.me + ' : ' + match.score.foe;
         $('res-sub').textContent = subText; $('res-note').textContent = note;
         $('res-again').textContent = bot ? 'Play again' : 'Rematch';
         $('res-again').disabled = !rm.possible || rm.mine;
-      });
-    } else seen.res = '';
+      }
+    } else if (memo.res) memo.res[0] = NONE;
   }
 
   return { update, openChat, closeChat };

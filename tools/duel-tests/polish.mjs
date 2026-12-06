@@ -13,13 +13,18 @@ const base = await p.evaluate(() => __duel.game.controller.sensitivity);
 await p.evaluate(() => {
   const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
   set('sens', 1.5); set('vol', 0.35);
+  window.__lvl0 = document.getElementById('bot-level').value;
+  const sel = document.getElementById('bot-level'); sel.value = 'easy'; sel.dispatchEvent(new Event('change', { bubbles: true }));
 });
 let st = await p.evaluate(() => ({ sens: __duel.game.controller.sensitivity, stored: JSON.parse(localStorage.getItem('dustdraw.v1')), label: document.getElementById('sens-val').textContent }));
 check('the sensitivity slider changes the controller and is saved', Math.abs(st.sens - base * 1.5) < 1e-9 && st.stored.sens === 1.5 && st.stored.vol === 0.35 && st.label === '1.50×', st);
+const lvl0 = await p.evaluate(() => window.__lvl0);
 await p.reload(); await p.waitForFunction(() => window.__duel && window.__duel.game.lobby);
 await p.evaluate(() => { __duel.game.renderer.shadowMap.enabled = false; setInterval(() => __duel.step(1 / 60), 16); });
 st = await p.evaluate(() => ({ sens: __duel.game.controller.sensitivity, slider: +document.getElementById('sens').value, vol: +document.getElementById('vol').value }));
 check('saved settings are applied when the page loads', Math.abs(st.sens - 1.5) < 1e-9 && st.slider === 1.5 && st.vol === 0.35, st);
+const lvl = await p.evaluate((first) => ({ first, now: document.getElementById('bot-level').value, stored: JSON.parse(localStorage.getItem('dustdraw.v1')).bot }), lvl0);
+check('the practice difficulty starts at normal, and a choice is saved and shown again after a reload', lvl.first === 'normal' && lvl.now === 'easy' && lvl.stored === 'easy', lvl);
 await p.evaluate(() => { const el = document.getElementById('sens'); el.value = 1; el.dispatchEvent(new Event('input', { bubbles: true })); });
 
 // ---- click to play: a match that starts without the browser granting the mouse ----
@@ -31,6 +36,8 @@ await p.evaluate(() => {
 });
 await p.click('#sandbox');
 await until(p, () => __duel.game.inMatch);
+const lv = await p.evaluate(() => ({ bot: __duel.game.bot && __duel.game.bot.level, name: __duel.game.foe.name, sb: (__duel.step(1 / 60), document.getElementById('sb-foe').textContent) }));
+check('practice starts at the chosen difficulty and the scoreboard names it', lv.bot === 'easy' && lv.name === 'Bot (easy)' && lv.sb === 'Bot (easy)', lv);
 await p.evaluate(() => { __duel.game.stopBot(); }); // a quiet opponent for everything below
 const card = () => p.evaluate(() => ({ shown: !document.getElementById('pause').classList.contains('hidden'), title: document.getElementById('pause-title').textContent, btn: document.getElementById('pause-resume').textContent, locked: __duel.game.controller.input.locked }));
 await sleep(200);
@@ -240,6 +247,32 @@ const swap = await p.evaluate(() => {
   return r;
 });
 check('Q hands the revolver across in about a fifth of a second, without the muzzle jumping', swap.from > 0.3 && swap.to < -0.3 && swap.back > 0.3 && swap.hand === -1 && swap.frames > 4 && swap.frames <= 16 && swap.maxStep < 0.2 && swap.mid < 0.01, swap);
+
+// a sight-line shot's trail is not drawn beside the shooter's head: it becomes visible past the cover, on the true path
+const trail = await p.evaluate(async () => {
+  const { raycast } = await import('/duel/js/physics.js');
+  const g = __duel.game, me = g.me, T = g.THREE, tracers = () => g.scene.children.filter((m) => m.isMesh && m.visible && m.material.blending === T.AdditiveBlending && m.material.vertexColors && m.geometry.index);
+  const tryAt = (x, z, yaw, sh, wantPeek, pitch = 0) => {
+    me.pos.set(x, 0, z); me.yaw = yaw; me.pitch = pitch; g.controller.shoulder = sh; g.time += 1.2; for (let i = 0; i < 14; i++) __duel.step(1 / 60);
+    const r = g.controller.aimRay(), s = g.pistol.solve(me, r), peek = Math.hypot(s.o[0] - me.muzzle.x, s.o[1] - me.muzzle.y, s.o[2] - me.muzzle.z) > 0.25;
+    if (peek !== wantPeek || g.pistol.blocked(me, r)) return null;
+    const o = new T.Vector3().fromArray(s.o), d = new T.Vector3().fromArray(s.d);
+    const far = raycast(g.world.colliders, o, d, 5); if (far) return null;   // (a shot with room to fly)
+    if (!g.pistol.fire(me, r)) return null;
+    let first = null, onPath = true;
+    for (let i = 0; i < 12 && first === null; i++) { g.pistol.update(1 / 240); const t = tracers(); if (t.length) { const m = t[0], tail = m.position.clone().addScaledVector(d, -m.scale.z); first = tail.distanceTo(o); onPath = tail.clone().sub(o).cross(d).length() < 0.01; } }
+    g.pistol.clear(); for (let i = 0; i < 30; i++) g.pistol.update(1 / 60);
+    return { first: first === null ? -1 : +first.toFixed(2), onPath };
+  };
+  let peek = null, plain = null;
+  search: for (const z of [16.75, 17.1, 16.4, 15.9]) for (let x = -4.6; x <= 4.6; x += 0.15) for (const yaw of [-0.8, -0.4, -0.15, 0.15, 0.4, 0.8]) for (const pitch of [0, -0.2, 0.12]) for (const sh of [1, -1]) {
+    peek = tryAt(x, z, yaw, sh, true, pitch); if (peek) break search;
+  }
+  plain = tryAt(0, 9, 0, 1, false, 0.4);
+  g.controller.shoulder = 1;
+  return { peek, plain };
+});
+check('a peek shot\'s trail starts past the cover on the bullet\'s true line; an ordinary shot\'s starts at the gun', trail.peek && trail.plain && trail.peek.onPath && trail.peek.first >= 1.5 && trail.plain.onPath && trail.plain.first < 0.1, trail);
 
 // ---- the cue on screen: on when blocked, off in the open, and steady while the aim sweeps across an edge ----
 const cue = await p.evaluate(async () => {

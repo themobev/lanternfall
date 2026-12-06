@@ -11,7 +11,9 @@ import { CFG } from './config.js';
 
 // Nearest hit of a ray against the colliders. o, d: Vector3 (d unit length). Returns
 // { t, point: Vector3, normal: Vector3, collider } or null. Boxes that contain the origin are ignored.
-export function raycast(colliders, o, d, maxDist = 1e9) {
+// Optional `out`: a hit object from makeHit() to fill and return instead of making a new one (for per-frame callers).
+export const makeHit = () => ({ t: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), collider: null });
+export function raycast(colliders, o, d, maxDist = 1e9, out = null) {
   const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
   const px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9; // parallel to that pair of faces
   const ix = px ? 0 : 1 / dx, iy = py ? 0 : 1 / dy, iz = pz ? 0 : 1 / dz;
@@ -49,8 +51,10 @@ export function raycast(colliders, o, d, maxDist = 1e9) {
     best = t0; hit = c; hitAxis = axis; hitSign = sign;
   }
   if (!hit) return null;
-  const normal = new THREE.Vector3(hitAxis === 0 ? hitSign : 0, hitAxis === 1 ? hitSign : 0, hitAxis === 2 ? hitSign : 0);
-  return { t: best, point: new THREE.Vector3(ox + dx * best, oy + dy * best, oz + dz * best), normal, collider: hit };
+  const h = out || makeHit();
+  h.t = best; h.point.set(ox + dx * best, oy + dy * best, oz + dz * best); h.collider = hit;
+  h.normal.set(hitAxis === 0 ? hitSign : 0, hitAxis === 1 ? hitSign : 0, hitAxis === 2 ? hitSign : 0);
+  return h;
 }
 
 // Push an upright cylinder (feet at pos) out of every blocking box. Mutates pos (x and z only).

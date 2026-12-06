@@ -29,7 +29,7 @@
 // head to the camera is checked and the camera pulled in until it is clear, so the character is never hidden
 // behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual. To keep that instant pull
 // from being seen as a jump when the player turns beside an opening, the same reach is also measured a little to
-// ahead of the turn (TUNE.FEELERS) and the camera starts to come in before it reaches the edge. Where pulling in could be
+// ahead of the turn (where it will be TUNE.FEELERS seconds from now) and the camera starts to come in before the edge. Where pulling in could be
 // avoided by sitting closer to straight behind the head (walking through a doorway), the shoulder offset is
 // tucked in instead: a small sideways slide rather than a jump to the head and back.
 import * as THREE from 'three';
@@ -65,11 +65,12 @@ export const TUNE = {
   TUCK_GOOD: 0.92,       // ... and tuck only as far as needed to get back to this fraction of DIST
   TUCK_GAIN: 0.6,        // metres of distance tucking must win to be worth doing (a wall right behind wins nothing)
   TUCK_IN_RATE: 16,      // how fast the shoulder slides in when a tuck begins (fraction of the offset per second)
-  FEELERS: [0.04, 0.09, 0.15, 0.22, 0.3, 0.4, 0.55, 0.75], // radians ahead of a turn at which the camera's reach is also
-                         //   tested, so it starts coming in before the turn swings it into a window frame or door jamb
-                         //   ([] disables this: the camera then snaps in on the frame it would touch)
+  FEELERS: [0.03, 0.07, 0.12, 0.18], // seconds ahead of a turn at which the camera's reach is also tested, so it starts
+                         //   coming in before the turn swings it into a window frame or door jamb ([] disables
+                         //   this: the camera then snaps in on the frame it would touch)
   FEELER_SPEED: 9,       // m/s: the camera may be this much further out per second the turn still needs to reach such an
-                         //   edge. Lower = starts coming in earlier and more gently
+                         //   edge. Lower = comes in more gently (and needs longer FEELERS to do it)
+  FEELER_MAX: 0.8,       // radians: never looks further round than this
   FEELER_MIN_TURN: 0.25, // rad/s: slower turns than this do not look ahead (walking straight through a doorway)
   FEELER_IN_RATE: 14,    // m/s cap on how fast that anticipating pull-in moves the camera (a real obstacle is instant)
   SKIN: 0.02,            // gap left between the camera cube and whatever it touched
@@ -314,33 +315,47 @@ export function createController(game) {
     return d;
   }
 
+  // Is anything that stands up from the ground within r of the head (in plan)? Out in the open the look-ahead
+  // below has nothing to find and is skipped.
+  function nearGeometry(colliders, r) {
+    const x0 = head.x - r, x1 = head.x + r, z0 = head.z - r, z1 = head.z + r;
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (c.noRay || c.max.y < 0.6 || c.min.x > x1 || c.max.x < x0 || c.min.z > z1 || c.max.z < z0) continue;
+      return true;
+    }
+    return false;
+  }
   // The furthest the camera should sit given what the turn in progress (omega, rad/s) is about to swing it into:
-  // each feeler's reach, plus FEELER_SPEED metres for every second the turn needs to get there. Unlike the reach
-  // itself this shrinks smoothly as an edge comes nearer. Leaves dir, sideV and pivot changed: the caller sets them again.
-  function feel(colliders, yaw, pitch, omega, sideSign, sideLen, upWant, wantDist, radius, limit) {
-    const F = TUNE.FEELERS, sgn = omega < 0 ? -1 : 1, perRad = TUNE.FEELER_SPEED / Math.abs(omega);
+  // the reach it will have FEELERS seconds from now, plus FEELER_SPEED metres for every second until then. Unlike
+  // the reach itself this shrinks smoothly as an edge comes nearer. Leaves dir, sideV, pivot and camPos changed:
+  // the caller sets them again.
+  function feel(colliders, yaw, pitch, omega, sideSign, sideLen, upWant, wantDist, radius) {
+    const F = TUNE.FEELERS; let limit = wantDist;
     for (let i = 0; i < F.length; i++) {
-      const add = perRad * F[i];
-      if (add >= limit) break;                                  // feelers this far round cannot lower it any more
-      const y = yaw + sgn * F[i];
+      const add = TUNE.FEELER_SPEED * F[i];
+      if (add >= limit) break;                                  // feelers further ahead cannot lower it any more
+      const y = yaw + clamp(omega * F[i], -TUNE.FEELER_MAX, TUNE.FEELER_MAX);
       lookDir(y, pitch, dir); sideV.set(Math.cos(y) * sideSign, 0, -Math.sin(y) * sideSign);
       let frac = 0;
       if (sideLen > 1e-4 && sideFrac > 0) {
         const len = sideLen * sideFrac, t = sweepBox(colliders, head, sideV, len, radius);
         frac = sideFrac * (t < len ? Math.max(0, t - TUNE.SKIN) / len : 1);
       }
-      const dk = reach(colliders, frac, sideLen, upWant, wantDist, radius) + add;
-      if (dk < limit) limit = dk;
+      let dk = reach(colliders, frac, sideLen, upWant, wantDist, radius, true);
+      // out of the head's sight there: taken as half the distance (the exact answer needs a search; this errs inwards)
+      if (dk > 0.05) { camPos.copy(pivot).addScaledVector(dir, -dk); if (!losClear(colliders, camPos)) dk *= 0.5; }
+      if (dk + add < limit) limit = dk + add;
     }
     return limit;
   }
   // The same for the sideways leg: the fraction of the shoulder offset to use, given what the turn would squeeze it to.
   function feelSide(colliders, yaw, omega, sideSign, sideLen, radius) {
-    const F = TUNE.FEELERS, sgn = omega < 0 ? -1 : 1, perRad = TUNE.FEELER_SPEED / Math.abs(omega) / sideLen; let limit = 1;
+    const F = TUNE.FEELERS; let limit = 1;
     for (let i = 0; i < F.length; i++) {
-      const add = perRad * F[i];
+      const add = TUNE.FEELER_SPEED * F[i] / sideLen;
       if (add >= limit) break;
-      const y = yaw + sgn * F[i];
+      const y = yaw + clamp(omega * F[i], -TUNE.FEELER_MAX, TUNE.FEELER_MAX);
       tmp.set(Math.cos(y) * sideSign, 0, -Math.sin(y) * sideSign);
       const t = sweepBox(colliders, head, tmp, sideLen, radius), fk = (t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen) / sideLen + add;
       if (fk < limit) limit = fk;
@@ -365,7 +380,7 @@ export function createController(game) {
     let turn = cut || !(dt > 1e-5) ? 0 : (target.yaw - lastYaw) / dt; lastYaw = target.yaw;
     if (Math.abs(turn) > 40) turn = 0;
     turnCur = cut ? 0 : turnCur + (turn - turnCur) * expo(25, dt);
-    const feeling = TUNE.FEELERS.length > 0 && e < 0.5 && Math.abs(turnCur) > TUNE.FEELER_MIN_TURN;
+    const feeling = TUNE.FEELERS.length > 0 && e < 0.5 && Math.abs(turnCur) > TUNE.FEELER_MIN_TURN && nearGeometry(colliders, TUNE.DIST + TUNE.SIDE + 0.6);
     const fallen = target.alive === false && !spectate;
     fallMix = cut && !fallen ? 0 : clamp(fallMix + (fallen ? dt : -dt) / TUNE.FALL_BLEND, 0, 1);
     const fe = smooth(fallMix);
@@ -433,7 +448,7 @@ export function createController(game) {
     liftCur = cut ? liftWant : liftCur + (liftWant - liftCur) * expo(10, dt);
     let soft = wantDist;
     if (feeling) {
-      soft = feel(colliders, yaw, pitch, turnCur, sideWant < 0 ? -1 : 1, sideLen, upBase + liftCur, wantDist, radius, wantDist);
+      soft = feel(colliders, yaw, pitch, turnCur, sideWant < 0 ? -1 : 1, sideLen, upBase + liftCur, wantDist, radius);
       lookDir(yaw, pitch, dir); if (sideLen > 1e-4) sideV.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1); else sideV.set(0, 0, 0);
     }
     const allowed = reach(colliders, sideLen > 1e-4 ? sideFrac : 0, sideLen, upBase + liftCur, wantDist, radius, true);

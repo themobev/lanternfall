@@ -1,10 +1,10 @@
-// The lobby: name, matchmaking, invites, who is online, chat, wins board, practice.
+// The lobby: name, matchmaking, invites, who is online, chat, wins board, practice (with the bot's difficulty).
 // Contract: createLobby(game) -> { show(), hide() }. It starts matches through game.match.start(...).
 // Optional extras: poke() (check in with the server soon, e.g. after a match starts or ends),
 //   api (the server API from net.js), hub (what the last check-in returned; read-only, for tests).
 // The markup lives in index.html (#lobby); the server side is /api/duel (see net.js).
 import { createApi, openLink, TUNE as NET } from './net.js';
-import { settings, saveSettings, cleanName } from './settings.js';
+import { settings, saveSettings, cleanName, BOT_LEVELS } from './settings.js';
 
 export const TUNE = {
   QUEUE_POLL_MS: 2000,      // how often a waiting player asks the server for an opponent (server allows 7 s)
@@ -132,7 +132,7 @@ export function createLobby(game) {
   function practice() {
     run++; busy = false; refresh(); status('');
     api.online && available && api.call({ op: 'leave' }).catch(() => {});
-    game.match.start({ mode: 'bot', name: settings.name });
+    game.match.start({ mode: 'bot', name: settings.name, level: settings.bot });
   }
 
   // ---- who is online, chat, invites, wins ----
@@ -225,6 +225,11 @@ export function createLobby(game) {
     $('chatin').value = ''; hub.fast = Date.now() + TUNE.CHAT_ACTIVE_MS;
     api.call({ op: 'say', name: settings.name, text: t }).then(() => { hub.next = 0; }).catch(() => {});
   });
+  // practice difficulty: remembered; `?bot=easy` in the address chooses it for this visit
+  const levelSel = $('bot-level');
+  try { const q = new URLSearchParams(location.search).get('bot'); if (BOT_LEVELS.includes(q)) settings.bot = q; } catch (e) { /* no address */ }
+  levelSel.value = settings.bot;
+  levelSel.addEventListener('change', () => { if (BOT_LEVELS.includes(levelSel.value)) { settings.bot = levelSel.value; saveSettings(); } });
   // Keys typed in the lobby's boxes must not reach the game's movement keys.
   for (const id of ['name', 'chatin']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
   const unlockOnce = () => { game.audio.unlock(); window.removeEventListener('pointerdown', unlockOnce, true); window.removeEventListener('keydown', unlockOnce, true); };

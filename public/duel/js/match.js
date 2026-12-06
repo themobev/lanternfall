@@ -9,11 +9,12 @@
 //   playerHit(victim, info)    // a bullet reached `victim` and this browser is the one that decides
 //   phase: 'idle'|'countdown'|'play'|'end'|'over', score: {me, foe}
 // }
-// start(opts): { mode: 'bot' }  practice, everything decided in this browser, no network
+// start(opts): { mode: 'bot', level }  practice, everything decided in this browser, no network. level is the bot's
+//                difficulty ('easy'|'normal'|'hard', default: the saved setting); the bot is named after it
 //              { mode: 'net', link, api, room, role, name, peerName, pub }  link comes from net.js
 //
 // Optional extras beyond the contract (used by hud.js, lobby.js and the tests):
-//   round, mode, outcome ('me'|'foe'|'draw'|null for the current round), result ({won, forfeit, why}|null),
+//   botLevel (the practice bot's difficulty in this match, or null), round, mode, outcome ('me'|'foe'|'draw'|null for the current round), result ({won, forfeit, why}|null),
 //   rematch {mine, theirs, possible}, peerGone, typing (set by the HUD while the chat box is open),
 //   countdownLeft(), protectLeft(), say(text), askRematch(), leave(), link (the current link or null)
 // Extra events: countdown {round}, chat {who, text}; roundEnd also carries {draw, round}; hit carries {info}.
@@ -33,7 +34,7 @@
 // late message cannot count twice.
 import { CFG } from './config.js';
 import { placeAtSpawn } from './state.js';
-import { settings, cleanName, UUID_RE } from './settings.js';
+import { settings, cleanName, UUID_RE, BOT_LEVELS } from './settings.js';
 
 export const TUNE = {
   INTERP_MS: 100,        // the opponent is drawn this far in the past, between two received updates
@@ -311,7 +312,7 @@ export function createMatch(game) {
 
   const m = {
     phase: 'idle', score: { me: 0, foe: 0 },
-    round: 0, mode: 'bot', outcome: null, result: null, peerGone: false, typing: false,
+    round: 0, mode: 'bot', botLevel: null, outcome: null, result: null, peerGone: false, typing: false,
     rematch: { mine: false, theirs: false, possible: false },
     get link() { return link; },
 
@@ -323,7 +324,11 @@ export function createMatch(game) {
       role = m.mode === 'net' && opts.role === 'answer' ? 'answer' : 'offer';
       myPub = typeof opts.pub === 'string' ? opts.pub : ''; peerPub = '';
       me.name = cleanName(opts.name) || settings.name || 'You';
-      foe.name = m.mode === 'net' ? (cleanName(opts.peerName) || 'Opponent') : 'Bot';
+      if (m.mode === 'net') foe.name = cleanName(opts.peerName) || 'Opponent';
+      else { // practice: set the bot's difficulty and say which it is on the scoreboard
+        const level = game.setBotLevel ? game.setBotLevel(BOT_LEVELS.includes(opts.level) ? opts.level : settings.bot) : '';
+        m.botLevel = level || null; foe.name = level ? 'Bot (' + level + ')' : 'Bot';
+      }
       me.side = role === 'offer' ? 0 : 1; foe.side = 1 - me.side;
       me.authoritative = true; foe.authoritative = m.mode === 'bot'; foe.hand = 1;
       game.chars.me.setTint(CFG.TINTS[me.side]); game.chars.foe.setTint(CFG.TINTS[foe.side]);
