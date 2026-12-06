@@ -78,7 +78,7 @@ await page.evaluate(async () => {
   //   immortal, maxRound (s) }. Returns everything measured.
   window.__play = (opts) => {
     const dt = opts.dt || 1 / 60, R = { script: opts.script, rounds: [], errors: [], overlap: 0, outOfBounds: 0, nan: 0, kinds: {}, states: {}, subs: {}, plans: {},
-      trace: [], matches: [], worstHoldWindow: 99, worstWindow: 99, worstWindowAt: null, worstBlind: 0, maxTurn: 0, maxReversals: 0, steps: 0, playSteps: 0, score: null, result: null };
+      trace: [], matches: [], why: {}, sighted: 0, lineRun: 0, worstLine: 0, worstHoldWindow: 99, worstWindow: 99, worstWindowAt: null, worstBlind: 0, maxTurn: 0, maxReversals: 0, steps: 0, playSteps: 0, score: null, result: null };
     Object.assign(CFG, { COUNTDOWN_SECONDS: 0.5, END_SECONDS: 0.3, SPAWN_PROTECT: 0.3 });
     if (g.match.phase !== 'idle') g.match.stop(true);
     g.match.start({ mode: 'bot' });
@@ -128,6 +128,9 @@ await page.evaluate(async () => {
           const dbg = g.bot.debug();
           R.states[dbg.state] = (R.states[dbg.state] || 0) + 1; R.plans[dbg.plan] = (R.plans[dbg.plan] || 0) + 1;
           if (dbg.sub) R.subs[dbg.sub] = (R.subs[dbg.sub] || 0) + 1;
+          // while it sees the player: what, if anything, keeps it from firing ('line' = its own shot would hit the map)
+          if (dbg.seen) { R.sighted++; const w = dbg.holdingFire || 'firing'; R.why[w] = (R.why[w] || 0) + 1; }
+          if (dbg.seen && dbg.holdingFire === 'line') { R.lineRun += dt; R.worstLine = Math.max(R.worstLine, R.lineRun); } else R.lineRun = 0;
           for (const p of pts) if (Math.hypot(p.pos.x - foe.pos.x, p.pos.z - foe.pos.z) < 0.8) R.kinds[p.kind] = (R.kinds[p.kind] || 0) + 1;
           if (opts.trace && Math.floor(tRound) !== Math.floor(tRound - dt)) R.trace.push(`r${round} ${tRound.toFixed(0).padStart(2)}s ${dbg.state}${dbg.sub ? '/' + dbg.sub : ''} plan ${dbg.plan} stage ${dbg.stage} post ${dbg.post}${dbg.postKind ? ':' + dbg.postKind : ''} at ${foe.pos.x.toFixed(1)},${foe.pos.z.toFixed(1)} hp ${foe.hp} ${dbg.seen ? 'SEES(' + dbg.holdingFire + ' ' + dbg.aimOff.toFixed(3) + '/' + dbg.sigma.toFixed(3) + ')' : 'blind'} belief ${dbg.belief.map((v) => v.toFixed(1))}${dbg.beliefValid ? '' : ' (dropped)'} pair ${dbg.pair}${dbg.watching ? ' watching ' + dbg.watching.map((v) => v.toFixed(0)) : ''} me ${me.pos.x.toFixed(1)},${me.pos.z.toFixed(1)} hp ${me.hp}`);
           // movement over 6 s windows
@@ -233,6 +236,9 @@ check('it fired only during play, while alive', allShots.length > 0 && allShots.
 check('it fired only with a clear line from its eye to the player, at the place it believed them to be', allShots.every((x) => x.sight && x.believedOff < 0.5), allShots.filter((x) => !x.sight || x.believedOff >= 0.5).length);
 const short = allShots.filter((x) => x.short).length;
 note(`bot shots: ${allShots.length}, on target as fired ${pct(allShots.filter((x) => x.onTarget).length, allShots.length)}, hit ${pct(allShots.filter((x) => x.hit).length, allShots.length)}, stopped by the map well short of the player ${short}`);
+const why = merged('why'), sighted = sum((r) => r.sighted), worstLine = Math.max(...all.map((r) => r.worstLine));
+note('with the player in sight (' + Math.round(sighted / 60) + ' s): ' + Object.keys(why).map((k) => k + ' ' + pct(why[k], sighted)).join(', ') + '; longest spell kept from firing by its own cover: ' + worstLine.toFixed(1) + ' s');
+check('seeing the player, it is seldom kept from firing because its own shot would hit cover (under 25% of the time, never 3 s on end)', (why.line || 0) < sighted * 0.25 && worstLine < 3, [why, worstLine]);
 check('its shots rarely stop on the map short of the player (under 6%)', short <= allShots.length * 0.06, `${short}/${allShots.length}`);
 const openR = runs.open.rounds;
 check('a player standing still in the open loses every round, within 25 s on average', openR.length > 0 && openR.every((x) => x.winner === 'foe') && mean(openR.map((x) => x.seconds)) < 25, openR);

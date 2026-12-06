@@ -21,7 +21,7 @@ const TUNE = {
   // look
   COLORS: {
     skin: 0xc98d62, hat: 0x5a3d26, poncho: 0x8a6a45, shirt: 0xd9c9a3, trousers: 0x51525e,
-    leather: 0x2e1f17, metal: 0x4b4d57, brass: 0xc09a45, wood: 0x6b3f22, hair: 0x2a1c14,
+    leather: 0x2e1f17, metal: 0x9aa1ad, brass: 0xd4aa48, wood: 0x7a4726, hair: 0x2a1c14,
   },
   DEFAULT_TINT: 0xb5412f,
   GUN_SCALE: 1.4,                // the revolver is deliberately oversized so it reads from behind and at range
@@ -31,10 +31,13 @@ const TUNE = {
   STRIDE_MIN: 0.9,              // metres travelled per full leg cycle at a crawl ...
   STRIDE_MAX: 2.35,             // ... and at full walk speed (longer = slower leg cadence)
   STRIDE_BACK: 0.72,            // stride multiplier when backpedalling (shorter, quicker steps)
-  STRIDE_SIDE: 0.6,             // ... and when side-stepping
-  SIDE_SWING_MAX: 0.2,          // cap on leg swing (rad) when side-stepping, so a strafe is a shuffle rather than the splits
+  STRIDE_SIDE: 0.64,            // ... and when side-stepping
+  SIDE_SWING_MAX: 0.3,          // cap on leg swing (rad) when side-stepping, so a strafe is a shuffle rather than the splits
   STANCE_SLOW: 0.5,             // fraction of the cycle each foot spends planted at a crawl ...
   STANCE_RUN: 0.4,              // ... and at full speed (below 0.5 there is a moment with both feet off the ground)
+  STANCE_SIDE: 0.32,            // ... and at full speed sideways: a quick hop-shuffle. Planted feet do not slide as long
+                                //   as stride x stance / 2 stays under what the swing cap reaches (0.82 m x sin(cap));
+                                //   STRIDE_SIDE, SIDE_SWING_MAX and this are chosen together to satisfy that
   HEEL_LIFT: 0.09,              // metres the heel rises before toe-off when moving forwards
   KNEE_LIFT: 1.05,              // extra knee bend on the swinging leg
   BOB: 0.0,                     // extra vertical hip bob (m) on top of what the leg geometry gives
@@ -75,6 +78,26 @@ const GEO = new Map();
 const cached = (key, make) => { let g = GEO.get(key); if (!g) { g = make(); GEO.set(key, g); } return g; };
 const boxG = (w, h, d) => cached(`b:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d));
 const cylG = (rt, rb, h, seg) => cached(`c:${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+
+// Rigid parts that hang off the same joint are merged into one vertex-coloured geometry, so a character is about
+// twenty draw calls rather than forty (and as many again in the shadow pass). Each part is
+// [geometry, colour, x, y, z, rx, ry, rz, sx, sy, sz] and is baked exactly as a mesh with that position, rotation
+// and scale would sit on the joint. Built once and shared by every character instance.
+function mergeParts(key, parts) {
+  return cached('merged:' + key, () => {
+    const pos = [], col = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const p = new THREE.Vector3(), sc = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color();
+    for (const [geo, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1] of parts) {
+      const g = geo.index ? geo.toNonIndexed() : geo, a = g.attributes.position;
+      m.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), sc.set(sx, sy, sz)); c.setHex(hex);
+      for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    out.computeVertexNormals();
+    return out;
+  });
+}
 
 // The poncho: three rings (neck, shoulders, hem) of 8 points; the hem hangs to a point front and back and is cut
 // high at the sides so the arms come out underneath. `t0..t1` selects a band of the lower section (for the stripe).
@@ -140,12 +163,12 @@ export function createCharacter() {
   const group = new THREE.Group();
   const model = new THREE.Group(); group.add(model);
 
-  // Materials are per instance (tint, hit flash and fade differ between the two players); there are only a dozen.
+  // Materials are per instance (tint, hit flash and fade differ between the two players); there are four: the
+  // vertex-coloured body, the poncho (double-sided cloth) and the two that carry the player's tint.
   const C = TUNE.COLORS, mats = [];
   const M = (color, extra) => { const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra }); mats.push(m); return m; };
-  const mSkin = M(C.skin), mHat = M(C.hat), mPoncho = M(C.poncho, { side: THREE.DoubleSide }), mShirt = M(C.shirt);
-  const mTrousers = M(C.trousers), mLeather = M(C.leather), mMetal = M(C.metal), mBrass = M(C.brass), mWood = M(C.wood);
-  const mHair = M(C.hair), mTint = M(TUNE.DEFAULT_TINT), mTintCloth = M(TUNE.DEFAULT_TINT, { side: THREE.DoubleSide });
+  const mBody = M(0xffffff, { vertexColors: true }), mPoncho = M(C.poncho, { side: THREE.DoubleSide });
+  const mTint = M(TUNE.DEFAULT_TINT), mTintCloth = M(TUNE.DEFAULT_TINT, { side: THREE.DoubleSide });
 
   const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   const mesh = (geo, mat, parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
@@ -175,52 +198,47 @@ export function createCharacter() {
   const muzzle = joint(gun, 0, 0.088, -0.37);
   const headPoint = joint(head, 0, 0.12, 0), chestPoint = joint(chest, 0, 0.25, 0);
 
-  // ---- meshes
-  // pelvis, belt, holster
-  mesh(boxG(0.37, 0.18, 0.23), mTrousers, hips, 0, 0, 0);
-  mesh(boxG(0.39, 0.06, 0.25), mLeather, hips, 0, 0.075, 0);
-  mesh(boxG(0.08, 0.075, 0.03), mBrass, hips, 0, 0.075, -0.13);
-  const holster = mesh(boxG(0.075, 0.22, 0.14), mLeather, hips, 0.225, -0.08, 0.01, 0.12, 0, 0.06);
+  // ---- meshes: one per joint (see mergeParts), plus the poncho and the tinted pieces
+  const W = 0xffffff; // (colour ignored: these go on a tinted material)
+  // pelvis, belt, buckle; the holster is its own mesh because it changes side with the gun hand
+  mesh(mergeParts('hips', [[boxG(0.37, 0.18, 0.23), C.trousers], [boxG(0.39, 0.06, 0.25), C.leather, 0, 0.075, 0], [boxG(0.08, 0.075, 0.03), C.brass, 0, 0.075, -0.13]]), mBody, hips);
+  const holster = mesh(mergeParts('holster', [[boxG(0.075, 0.22, 0.14), C.leather]]), mBody, hips, 0.225, -0.08, 0.01, 0.12, 0, 0.06);
   // torso (a tapered block, wide at the shoulders) under the poncho
-  const torso = mesh(cylG(0.3, 0.245, 0.46, 4), mShirt, chest, 0, 0.23, 0, 0, PI / 4, 0); torso.scale.set(1, 1, 0.62);
+  mesh(mergeParts('torso', [[cylG(0.3, 0.245, 0.46, 4), C.shirt, 0, 0.23, 0, 0, PI / 4, 0, 1, 1, 0.62]]), mBody, chest);
   mesh(cached('poncho', () => ponchoGeo([[0, 1], [1, 2]], 1)), mPoncho, chest, 0, 0.485, 0);
   mesh(cached('ponchoStripe', () => ponchoGeo([[1.5, 1.8]], 1.035)), mTintCloth, chest, 0, 0.487, 0);
   // bandana: wrap round the neck, a triangle on the chest, a knot behind
-  mesh(cylG(0.1, 0.115, 0.075, 6), mTint, chest, 0, 0.49, 0);
-  const bib = mesh(cached('bib', () => new THREE.ConeGeometry(0.125, 0.19, 4)), mTint, chest, 0, 0.4, -0.125, PI - 0.32, PI / 4, 0); bib.scale.set(1, 1, 0.4);
-  mesh(boxG(0.07, 0.06, 0.05), mTint, chest, 0.02, 0.47, 0.12, 0.3, 0, 0.2);
-  // head: skull, jaw, nose, moustache, hair at the back
-  mesh(boxG(0.225, 0.2, 0.23), mSkin, head, 0, 0.125, 0);
-  mesh(boxG(0.19, 0.07, 0.19), mSkin, head, 0, 0.035, -0.012);
-  mesh(boxG(0.05, 0.065, 0.05), mSkin, head, 0, 0.105, -0.13);
-  mesh(boxG(0.15, 0.04, 0.03), mHair, head, 0, 0.06, -0.118);
-  mesh(boxG(0.232, 0.15, 0.07), mHair, head, 0, 0.12, 0.09);
-  mesh(boxG(0.035, 0.03, 0.02), mHair, head, -0.055, 0.15, -0.108); mesh(boxG(0.035, 0.03, 0.02), mHair, head, 0.055, 0.15, -0.108); // eyes
+  mesh(mergeParts('bandana', [[cylG(0.1, 0.115, 0.075, 6), W, 0, 0.49, 0],
+    [cached('bib', () => new THREE.ConeGeometry(0.125, 0.19, 4)), W, 0, 0.4, -0.125, PI - 0.32, PI / 4, 0, 1, 1, 0.4],
+    [boxG(0.07, 0.06, 0.05), W, 0.02, 0.47, 0.12, 0.3, 0, 0.2]]), mTint, chest);
+  // head: skull, jaw, nose, moustache, hair at the back, eyes
+  mesh(mergeParts('head', [[boxG(0.225, 0.2, 0.23), C.skin, 0, 0.125, 0], [boxG(0.19, 0.07, 0.19), C.skin, 0, 0.035, -0.012], [boxG(0.05, 0.065, 0.05), C.skin, 0, 0.105, -0.13],
+    [boxG(0.15, 0.04, 0.03), C.hair, 0, 0.06, -0.118], [boxG(0.232, 0.15, 0.07), C.hair, 0, 0.12, 0.09],
+    [boxG(0.035, 0.03, 0.02), C.hair, -0.055, 0.15, -0.108], [boxG(0.035, 0.03, 0.02), C.hair, 0.055, 0.15, -0.108]]), mBody, head);
   // hat: oval brim (longer front to back than it is wide), tapered crown, tinted band
-  const brim = mesh(cylG(0.29, 0.29, 0.026, 10), mHat, hat, 0, 0, 0); brim.scale.set(0.9, 1, 1.12);
-  mesh(cylG(0.118, 0.152, 0.17, 8), mHat, hat, 0, 0.097, 0);
+  mesh(mergeParts('hat', [[cylG(0.29, 0.29, 0.026, 10), C.hat, 0, 0, 0, 0, 0, 0, 0.9, 1, 1.12], [cylG(0.118, 0.152, 0.17, 8), C.hat, 0, 0.097, 0]]), mBody, hat);
   mesh(cylG(0.154, 0.16, 0.05, 8), mTint, hat, 0, 0.04, 0);
-  // arms: shirt sleeves, bare hands
-  for (const [sh, el, ha] of [[shL, elL, haL], [shR, elR, haR]]) {
-    mesh(boxG(0.115, UPPER + 0.04, 0.125), mShirt, sh, 0, -UPPER / 2 + 0.01, 0);
-    mesh(boxG(0.1, FORE + 0.02, 0.105), mShirt, el, 0, -FORE / 2, 0);
-    mesh(boxG(0.085, 0.105, 0.095), mSkin, ha, 0, -0.045, 0);
-  }
+  // arms: shirt sleeves, bare hands. The top of each upper arm wears a flap of poncho cloth: hidden under the poncho
+  // while the arm hangs, and when the arm is raised (the hat tip) it reads as the poncho lifting with it rather than
+  // the sleeve coming through the cloth.
+  const gUpper = mergeParts('upperArm', [[boxG(0.115, UPPER + 0.04, 0.125), C.shirt, 0, -UPPER / 2 + 0.01, 0], [boxG(0.13, 0.2, 0.15), C.poncho, 0, -0.08, 0]]);
+  const gFore = mergeParts('foreArm', [[boxG(0.1, FORE + 0.02, 0.105), C.shirt, 0, -FORE / 2, 0]]), gHand = mergeParts('hand', [[boxG(0.085, 0.105, 0.095), C.skin, 0, -0.045, 0]]);
+  for (const [sh, el, ha] of [[shL, elL, haL], [shR, elR, haR]]) { mesh(gUpper, mBody, sh); mesh(gFore, mBody, el); mesh(gHand, mBody, ha); }
   // legs: trousers tucked into tall boots
-  for (const [leg, kn, ft] of [[legL, knL, ftL], [legR, knR, ftR]]) {
-    mesh(boxG(0.17, THIGH + 0.05, 0.18), mTrousers, leg, 0, -THIGH / 2, 0);
-    mesh(boxG(0.145, 0.2, 0.15), mTrousers, kn, 0, -0.09, 0);
-    mesh(boxG(0.16, 0.25, 0.165), mLeather, kn, 0, -SHIN + 0.115, 0);
-    mesh(boxG(0.15, 0.09, 0.3), mLeather, ft, 0, -0.055, -0.06);
-  }
+  const gThigh = mergeParts('thigh', [[boxG(0.17, THIGH + 0.05, 0.18), C.trousers, 0, -THIGH / 2, 0]]);
+  const gShin = mergeParts('shin', [[boxG(0.145, 0.2, 0.15), C.trousers, 0, -0.09, 0], [boxG(0.16, 0.25, 0.165), C.leather, 0, -SHIN + 0.115, 0]]);
+  const gFoot = mergeParts('foot', [[boxG(0.15, 0.09, 0.3), C.leather, 0, -0.055, -0.06]]);
+  for (const [leg, kn, ft] of [[legL, knL, ftL], [legR, knR, ftR]]) { mesh(gThigh, mBody, leg); mesh(gShin, mBody, kn); mesh(gFoot, mBody, ft); }
   // the revolver: long heavy barrel, fat drum, curved wooden grip (gun space: barrel along -Z, up is +Y)
-  mesh(boxG(0.04, 0.125, 0.058), mWood, gun, 0, -0.022, 0.03, -0.32, 0, 0);       // grip
-  mesh(boxG(0.046, 0.085, 0.13), mMetal, gun, 0, 0.066, -0.03);                   // frame
-  mesh(cylG(0.05, 0.05, 0.095, 6), mBrass, gun, 0, 0.078, -0.075, HALF_PI, 0, 0); // drum
-  mesh(boxG(0.042, 0.048, 0.25), mMetal, gun, 0, 0.088, -0.245);                  // barrel
-  mesh(boxG(0.026, 0.03, 0.17), mMetal, gun, 0, 0.052, -0.2);                     // under-barrel lug
-  mesh(boxG(0.014, 0.03, 0.02), mMetal, gun, 0, 0.124, -0.355);                   // front sight
-  mesh(boxG(0.018, 0.04, 0.03), mMetal, gun, 0, 0.122, 0.04, -0.5, 0, 0);         // hammer
+  mesh(mergeParts('gun', [
+    [boxG(0.04, 0.125, 0.058), C.wood, 0, -0.022, 0.03, -0.32, 0, 0],       // grip
+    [boxG(0.046, 0.085, 0.13), C.metal, 0, 0.066, -0.03],                   // frame
+    [cylG(0.05, 0.05, 0.095, 6), C.brass, 0, 0.078, -0.075, HALF_PI, 0, 0], // drum
+    [boxG(0.042, 0.048, 0.25), C.metal, 0, 0.088, -0.245],                  // barrel
+    [boxG(0.026, 0.03, 0.17), C.metal, 0, 0.052, -0.2],                     // under-barrel lug
+    [boxG(0.014, 0.03, 0.02), C.metal, 0, 0.124, -0.355],                   // front sight
+    [boxG(0.018, 0.04, 0.03), C.metal, 0, 0.122, 0.04, -0.5, 0, 0],         // hammer
+  ]), mBody, gun);
 
   // ---- rest pose: a relaxed gunslinger stance, gun arm tucked back so the muzzle stays near the hit cylinder
   const REST = {
@@ -229,6 +247,14 @@ export function createCharacter() {
     legLx: 0.13, legLz: -0.07, knLx: -0.16,             // left foot a little forward
     legRx: -0.07, legRz: 0.07, knRx: -0.13,
   };
+  // Hip pitch (a) and roll (b) that put the ankle `fwd` ahead and `lat` to the right of where a straight leg at the
+  // base angles (a0, b0) would put it, for a knee bent by k. (Leg joints turn about X, then Z; the knee about X.)
+  const _ik = { a: 0, b: 0 };
+  function legIK(a0, b0, fwd, lat, k) {
+    const h = THIGH + SHIN * Math.cos(k), w = -SHIN * Math.sin(k);            // ankle below / behind the hip joint, leg frame
+    const b = Math.asin(clamp((LEG * Math.sin(b0) + lat) / h, -0.9, 0.9)), hb = h * Math.cos(b);
+    _ik.b = b; _ik.a = Math.asin(clamp((LEG * Math.sin(a0) + fwd) / Math.hypot(hb, w), -0.95, 0.95)) + Math.atan2(w, hb);
+  }
   // hip height that puts the lower foot on the ground for a given pair of leg poses
   const legReach = (hx, kx) => 0.02 + THIGH * Math.cos(hx) + SHIN * Math.cos(hx + kx) + 0.1;
 
@@ -356,7 +382,7 @@ export function createCharacter() {
     // does not skate) followed by a swing phase (lifted, carried forwards). The swing angle follows from the stride.
     const gaitW = Math.min(1, amt * 4) * (1 - dW) * live;
     const fwdK = Math.max(0, hf);
-    const stance = lerp(TUNE.STANCE_SLOW, TUNE.STANCE_RUN, amt * fwdK * fwdK);
+    const stance = lerp(TUNE.STANCE_SLOW, lerp(TUNE.STANCE_SIDE, hf >= 0 ? TUNE.STANCE_RUN : TUNE.STANCE_SLOW, hf * hf), amt);
     gait(ph - HALF_PI, stance, gL); gait(ph + HALF_PI, stance, gR);
     const ang = Math.min(Math.asin(Math.min(0.8, strideEff * stance / 2 / LEG)), lerp(TUNE.SIDE_SWING_MAX, 0.9, hf * hf)) * gaitW;
     const lift = TUNE.KNEE_LIFT * (0.35 + 0.65 * amt) * (0.45 + 0.55 * Math.abs(hf)) * gaitW;
@@ -366,6 +392,16 @@ export function createCharacter() {
     let kL = sKL * stand - (0.1 + 0.28 * gL.mid) * gaitW - lift * gL.lift;
     let kR = sKR * stand - (0.1 + 0.28 * gR.mid) * gaitW - lift * gR.lift;
     // the hip flexes extra while the knee is lifted, so the foot is thrown forwards and lands with a straighter knee
+    // While walking, the hip angles are solved rather than guessed: the ankle goes where the stride puts it (moving
+    // back under the body at exactly the travel speed while planted), whatever the knee is doing. Blended in with
+    // speed so that the standing stance is untouched.
+    if (gaitW > 0) {
+      const half = LEG * Math.sin(ang);
+      legIK(sLx * stand, REST.legLz * (stand + 0.5 * walk) - spread, gL.s * half * hf, gL.s * half * hr, kL);
+      aLx = lerp(aLx, _ik.a, gaitW); aLz = lerp(aLz, _ik.b, gaitW);
+      legIK(sRx * stand, REST.legRz * (stand + 0.5 * walk) + spread, gR.s * half * hf, gR.s * half * hr, kR);
+      aRx = lerp(aRx, _ik.a, gaitW); aRz = lerp(aRz, _ik.b, gaitW);
+    }
     aLx += 0.45 * lift * gL.lift * Math.max(0, hf); aRx += 0.45 * lift * gR.lift * Math.max(0, hf);
 
     // dash: a low lunge in the direction of travel, lead leg reaching, trail leg driving
@@ -501,6 +537,6 @@ export function createCharacter() {
     getHead(out) { return headPoint.getWorldPosition(out); },
     getChest(out) { return chestPoint.getWorldPosition(out); },
     // for tests only
-    _debug: { st, muzzle, gunBase, holster, joints: { body, hips, chest, head, hat, shL, elL, haL, shR, elR, haR, legL, knL, ftL, legR, knR, ftR, gunSpin }, mats },
+    _debug: { st, muzzle, gunBase, holster, gait: { L: gL, R: gR }, joints: { body, hips, chest, head, hat, shL, elL, haL, shR, elR, haR, legL, knL, ftL, legR, knR, ftR, gunSpin }, mats },
   };
 }

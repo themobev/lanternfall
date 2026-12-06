@@ -248,6 +248,33 @@ const swap = await p.evaluate(() => {
 });
 check('Q hands the revolver across in about a fifth of a second, without the muzzle jumping', swap.from > 0.3 && swap.to < -0.3 && swap.back > 0.3 && swap.hand === -1 && swap.frames > 4 && swap.frames <= 16 && swap.maxStep < 0.2 && swap.mid < 0.01, swap);
 
+// ---- the character: few draw calls, and planted feet that stay put ----
+const figure = await p.evaluate(() => {
+  const g = __duel.game, T = g.THREE, c = g.chars.foe, J = c._debug.joints, v = new T.Vector3(), out = { meshes: 0, slip: {} };
+  c.group.traverse((o) => { if (o.isMesh) out.meshes++; });
+  const pl = { pos: new T.Vector3(0, 0, 8), yaw: 0, pitch: 0, speed: 0, moveX: 0, moveZ: 0, dashT: 0, shotAt: -99, hitAt: -99, diedAt: -99, alive: true, emote: false, hand: 1 };
+  const cases = { forward: [0, -1, 5.2], back: [0, 1, 5.2], right: [1, 0, 5.2], left: [-1, 0, 5.2], diagonal: [0.707, -0.707, 5.2], jog: [0, -1, 2.6] };
+  for (const name in cases) {
+    const [mx, mz, sp] = cases[name], dt = 1 / 120; let time = 50, slip = 0, t = 0;
+    pl.pos.set(0, 0, 8); pl.moveX = mx * sp; pl.moveZ = mz * sp; pl.speed = sp; c._debug.st.init = false;
+    const prev = { L: null, R: null };
+    for (let i = 0; i < 120 * 4; i++) {
+      time += dt; pl.pos.x += pl.moveX * dt; pl.pos.z += pl.moveZ * dt; c.update(dt, time, pl); c.group.updateMatrixWorld(true);
+      for (const k of ['L', 'R']) {
+        const planted = i > 120 && c._debug.gait[k].lift === 0; (k === 'L' ? J.ftL : J.ftR).getWorldPosition(v);
+        if (planted && prev[k]) { slip += Math.hypot(v.x - prev[k].x, v.z - prev[k].z); t += dt; }
+        prev[k] = planted ? { x: v.x, z: v.z } : null;
+      }
+    }
+    out.slip[name] = +(slip / t / sp).toFixed(2); // planted-foot slide as a fraction of the travel speed
+  }
+  c._debug.st.init = false;
+  return out;
+});
+note('character: ' + figure.meshes + ' meshes; planted-foot slide as a fraction of speed: ' + JSON.stringify(figure.slip));
+check('a character is at most 24 draw calls', figure.meshes > 10 && figure.meshes <= 24, figure.meshes);
+check('planted feet slide by under 15% of the travel speed, running, backing up, strafing and diagonally', Object.values(figure.slip).every((x) => x < 0.15), figure.slip);
+
 // a sight-line shot's trail is not drawn beside the shooter's head: it becomes visible past the cover, on the true path
 const trail = await p.evaluate(async () => {
   const { raycast } = await import('/duel/js/physics.js');
