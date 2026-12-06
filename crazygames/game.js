@@ -44,21 +44,21 @@ const WEAPONS={
 const pct=x=>'+'+Math.round(x*100)+'%';
 const xs=v=>'x'+(v>=100?fmt(v):v.toFixed(2));
 const PASSIVES={
-  might:{name:'Whetstone',cat:'Power',icon:rune('.x.xxx.x.','#e2553e'),desc:'Damage x1.06 per level.',val:L=>xs(Math.pow(1.06,L))+' damage'},
-  rot:{name:'Marsh Rot',cat:'Curse',icon:rune('x.x.x.x.x','#9acd32'),desc:'Enemies take x1.05 damage per level.',val:L=>xs(Math.pow(1.05,L))+' damage taken by enemies'},
-  haste:{name:'Quick Wick',cat:'Tempo',icon:rune('x..xxxx..','#f4b740'),desc:'Attack rate x1.045 per level.',val:L=>xs(Math.pow(1.045,L))+' attack rate'},
-  keen:{name:'Heron Eye',cat:'Precision',icon:rune('.x.xox.x.','#d4e3cf'),desc:'+5% chance to crit. Crits start at double damage.',val:L=>Math.min(100,5+5*L)+'% crit chance',max:19},
-  barb:{name:'Barbed Tip',cat:'Precision',icon:rune('x.x.x.xxx','#ff7aa8'),desc:'Crit damage x1.08 per level.',val:L=>xs(2*Math.pow(1.08,L))+' crit damage'},
-  reach:{name:'Wide Glow',cat:'Reach',icon:rune('xxxxoxxxx','#7fd6e8'),desc:'Areas and ranges +8%.',val:L=>pct(.08*L)+' area'},
-  vigor:{name:'Marsh Bread',cat:'Body',icon:rune('.x.xxxxxx','#6fae4c'),desc:'Max health x1.12 per level.',val:L=>xs(Math.pow(1.12,L))+' max health'},
-  mend:{name:'Leech Salve',cat:'Body',icon:rune('xx.xx....','#ff7aa8'),desc:'Regenerate 0.4% of max health per second.',val:L=>(.4*L).toFixed(1)+'% health per second'},
-  plate:{name:'Bark Plate',cat:'Guard',icon:rune('xxxxxx.x.','#7a6650'),desc:'Damage taken x0.93 per level.',val:L=>'-'+Math.round((1-Math.pow(.93,L))*100)+'% damage taken'},
-  stride:{name:'Stilt Boots',cat:'Utility',icon:rune('..x.xxxxx','#c9743a'),desc:'Move faster. Each pair helps a little less.',val:L=>pct(.3*Math.log(1+.25*L))+' speed'},
-  lure:{name:'Moth Lure',cat:'Utility',icon:rune('x.xx.xxxx','#8a5fb5'),desc:'Pick things up from 25% farther away.',val:L=>pct(.25*L)+' pickup range'},
-  wisdom:{name:'Old Map',cat:'Utility',icon:rune('xx.x.x.xx','#3fb8a4'),desc:'Gain 11% more experience.',val:L=>pct(.11*L)+' experience'},
-  greed:{name:'Coin Purse',cat:'Utility',icon:rune('.x.x.x.x.','#f4b740'),desc:'Find 15% more gold.',val:L=>pct(.15*L)+' gold'},
+  might:{name:'Whetstone',cat:'Power',icon:charmI('might'),desc:'Damage x1.06 per level.',val:L=>xs(Math.pow(1.06,L))+' damage'},
+  rot:{name:'Marsh Rot',cat:'Curse',icon:charmI('rot'),desc:'Enemies take x1.05 damage per level.',val:L=>xs(Math.pow(1.05,L))+' damage taken by enemies'},
+  haste:{name:'Quick Wick',cat:'Tempo',icon:charmI('haste'),desc:'Attack rate x1.045 per level.',val:L=>xs(Math.pow(1.045,L))+' attack rate'},
+  keen:{name:'Heron Eye',cat:'Precision',icon:charmI('keen'),desc:'+5% chance to crit. Crits start at double damage.',val:L=>Math.min(100,5+5*L)+'% crit chance',max:19},
+  barb:{name:'Barbed Tip',cat:'Precision',icon:charmI('barb'),desc:'Crit damage x1.08 per level.',val:L=>xs(2*Math.pow(1.08,L))+' crit damage'},
+  reach:{name:'Wide Glow',cat:'Reach',icon:charmI('reach'),desc:'Areas and ranges +8%.',val:L=>pct(.08*L)+' area'},
+  vigor:{name:'Marsh Bread',cat:'Body',icon:charmI('vigor'),desc:'Max health x1.12 per level.',val:L=>xs(Math.pow(1.12,L))+' max health'},
+  mend:{name:'Leech Salve',cat:'Body',icon:charmI('mend'),desc:'Regenerate 0.4% of max health per second.',val:L=>(.4*L).toFixed(1)+'% health per second'},
+  plate:{name:'Bark Plate',cat:'Guard',icon:charmI('plate'),desc:'Damage taken x0.93 per level.',val:L=>'-'+Math.round((1-Math.pow(.93,L))*100)+'% damage taken'},
+  stride:{name:'Stilt Boots',cat:'Utility',icon:charmI('stride'),desc:'Move faster. Each pair helps a little less.',val:L=>pct(.3*Math.log(1+.25*L))+' speed'},
+  lure:{name:'Moth Lure',cat:'Utility',icon:charmI('lure'),desc:'Pick things up from 25% farther away.',val:L=>pct(.25*L)+' pickup range'},
+  wisdom:{name:'Old Map',cat:'Utility',icon:charmI('wisdom'),desc:'Gain 11% more experience.',val:L=>pct(.11*L)+' experience'},
+  greed:{name:'Coin Purse',cat:'Utility',icon:charmI('greed'),desc:'Find 15% more gold.',val:L=>pct(.15*L)+' gold'},
   candle:{name:'Black Candle',cat:'Dread',icon:SP.candleI,desc:'Raises Dread by 1. Enemies get tougher and more numerous; you find more gold and experience.',val:L=>'+'+L+' Dread',fixed:true},
-  volley:{name:'Second Hand',cat:'Volley',icon:rune('x.xx.xx.x','#ffffff'),desc:'Every weapon throws one more projectile. Stops at 5.',val:L=>'+'+L+' projectiles',max:5,fixed:true},
+  volley:{name:'Second Hand',cat:'Volley',icon:charmI('volley'),desc:'Every weapon throws one more projectile. Stops at 5.',val:L=>'+'+L+' projectiles',max:5,fixed:true},
 };
 const MAXOFF=4;
 const RAR={1:'Common',2:'Rare',3:'Epic',5:'Legendary',8:'Mythic'},PRICE={1:20,2:45,3:80,5:150,8:260},RN=[1,2,3,5,8];
