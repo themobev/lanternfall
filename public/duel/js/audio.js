@@ -3,7 +3,8 @@
 //   unlock() must be called from a user gesture; play() before that is a silent no-op. Unknown names are ignored.
 //   With `pos` the sound is attenuated, panned and dulled by distance from game.camera; without it, full and centred.
 // Names: shot, impact ({tag}: ground|wood|hay|stone|metal|other), hit (I was hit), hitmark (my shot landed), dash,
-//        step, roundstart, roundwin, roundlose, matchwin, matchlose, click, dryfire, whiz (a bullet passing close).
+//        step, roundstart, roundwin, roundlose, matchwin, matchlose, click, dryfire, whiz (a bullet passing close),
+//        tick (each second of the countdown).
 // Optional extras: setVolume(0..1), setMuted(bool), setWind(bool), names() -> string[], unlocked() -> bool,
 //   debugRender(name, opts) -> Promise<{ peak, rms, bad, seconds }> (offline render of one sound, for tests).
 const TUNE = {
@@ -21,7 +22,7 @@ const TUNE = {
   WIND_GAIN: 0.045,
   // --- per-sound levels (multiplied by opts.vol) ---
   LEVEL: { shot: 1.0, impact: 0.8, hit: 0.9, hitmark: 0.5, dash: 0.5, step: 0.3, roundstart: 0.5, roundwin: 0.55,
-    roundlose: 0.55, matchwin: 0.45, matchlose: 0.5, click: 0.5, dryfire: 0.45, whiz: 0.5 },
+    roundlose: 0.55, matchwin: 0.45, matchlose: 0.5, click: 0.5, dryfire: 0.45, whiz: 0.5, tick: 0.5 },
 };
 const SR = 44100;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -154,6 +155,8 @@ const SOUNDS = {
     strum(ctx, out, t + 2.0, [0, 7, 12, 15], 0.36, 0.07, 1.5);
     tone(ctx, out, t + 2.0, 'sine', 55, 55, 1.5, 0.3, 0.05);
   } },
+  // countdown: a dry wood-block knock
+  tick: { dur: 0.16, ref: 4, gap: 0.2, fn(ctx, out, t) { tone(ctx, out, t, 'sine', 760, 700, 0.09, 0.8, 0.001); tone(ctx, out, t, 'triangle', 1520, 1400, 0.04, 0.3, 0.001); noise(ctx, out, t, 'bandpass', 1900, 1900, 2, 0.012, 0.4, 0.0005); } },
   click: { dur: 0.08, ref: 4, gap: 0.03, fn(ctx, out, t) { tone(ctx, out, t, 'triangle', 1500, 900, 0.035, 0.7, 0.001); noise(ctx, out, t, 'highpass', 4000, 4000, 0.7, 0.01, 0.35); } },
   dryfire: { dur: 0.12, ref: 3, gap: 0.08, fn(ctx, out, t) {
     noise(ctx, out, t, 'bandpass', 2600, 2600, 3, 0.014, 0.9, 0.0005); noise(ctx, out, t + 0.028, 'bandpass', 3400, 3400, 4, 0.02, 0.7, 0.0005);

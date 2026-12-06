@@ -19,10 +19,10 @@ const TUNE = {
   // look
   COLORS: {
     skin: 0xc98d62, hat: 0x5a3d26, poncho: 0x8a6a45, shirt: 0xd9c9a3, trousers: 0x51525e,
-    leather: 0x2e1f17, metal: 0x34353b, brass: 0xc09a45, wood: 0x6b3f22, hair: 0x2a1c14,
+    leather: 0x2e1f17, metal: 0x4b4d57, brass: 0xc09a45, wood: 0x6b3f22, hair: 0x2a1c14,
   },
   DEFAULT_TINT: 0xb5412f,
-  GUN_SCALE: 1.22,               // the revolver is deliberately oversized so it reads from behind and at range
+  GUN_SCALE: 1.4,                // the revolver is deliberately oversized so it reads from behind and at range
   // locomotion
   WALK_SPEED: CFG.WALK_SPEED,   // speed at which the cycle reaches full stride
   STRIDE_MIN: 0.9,              // metres travelled per full leg cycle at a crawl ...
