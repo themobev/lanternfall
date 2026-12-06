@@ -1,0 +1,6 @@
+The fonts in this folder are used under the SIL Open Font License, Version 1.1.
+
+Pixelify Sans - Copyright 2021 The Pixelify Sans Project Authors
+VT323 - Copyright 2011 The VT323 Project Authors
+
+The full license text is available at https://openfontlicense.org
