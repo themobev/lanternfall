@@ -106,6 +106,8 @@ export function createHud(game) {
   let cueOn = false, cueLast = false, cueRun = 0, cueT = 0;
   function update(dt = 0.016) {
     const on = game.inMatch;
+    // a duel found while the player was looking at another tab: say so where they can see it, in the tab's title
+    put('title', on && document.hidden && match.mode === 'net' ? '\u25CF Your duel has started \u2013 Dustdraw' : 'Dustdraw', (v) => { document.title = v; });
     put('on', on, (v) => { root.classList.toggle('hidden', !v); document.body.classList.toggle('playing', v); if (!v) { document.body.classList.remove('noaim'); seen.noaim = false; } if (!v) { closeChat(); talkLines.textContent = ''; } hadMouse = false;
       // whatever had the keyboard in the lobby (the name box, the chat box, a button) gives it up: keys now play the game
       const a = document.activeElement; if (v && a && a !== document.body && a.blur) a.blur();

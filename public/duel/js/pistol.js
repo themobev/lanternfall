@@ -415,7 +415,10 @@ export function createPistol(game) {
     b.state = 1; b.pos.copy(o); b.dir.copy(d); b.owner = owner; b.left = CFG.BULLET_RANGE; b.travel = 0; b.tail = 0; b.fade = 0;
     b.whizzed = false; b.born = game.time; b.mat.opacity = 1; b.mesh.visible = false;
     b.mesh.quaternion.setFromUnitVectors(Z, d);
-    muzzleFx(o, d);
+    // The flash belongs at the gun. A peek shot starts on the sight line beside the shoulder instead, so show the
+    // flash at the barrel all the same (unless the barrel is buried in the cover being peeked round).
+    const m = owner && owner.muzzle;
+    muzzleFx(m && Number.isFinite(m.x + m.y + m.z) && m.distanceToSquared(o) < 2.25 && !solidAt(m) ? m : o, d);
     if (owner === game.me) { game.sfx('shot'); shake(TUNE.SHAKE_FIRE); } else game.sfx('shot', { pos: o });
     // An origin already inside something solid (only possible from bad remote data): it stops where it is.
     const c = solidAt(o);

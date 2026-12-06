@@ -5,32 +5,52 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 
-const AX = ['x', 'y', 'z'];
+// The two ray queries below are written out axis by axis on purpose. They run thousands of times a frame (the
+// camera sweeps, the aim checks, every bullet), and indexing the vectors by a computed name (v[axis]) made the
+// engine box every number it read: tens of kilobytes of garbage per frame.
 
 // Nearest hit of a ray against the colliders. o, d: Vector3 (d unit length). Returns
 // { t, point: Vector3, normal: Vector3, collider } or null. Boxes that contain the origin are ignored.
 export function raycast(colliders, o, d, maxDist = 1e9) {
+  const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+  const px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9; // parallel to that pair of faces
+  const ix = px ? 0 : 1 / dx, iy = py ? 0 : 1 / dy, iz = pz ? 0 : 1 / dz;
   let best = maxDist, hit = null, hitAxis = 0, hitSign = 0;
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
     if (c.noRay) continue;
-    let t0 = 0, t1 = best, axis = -1, sign = 0, miss = false;
-    for (let a = 0; a < 3; a++) {
-      const k = AX[a], ok = o[k], dk = d[k];
-      if (Math.abs(dk) < 1e-9) { if (ok < c.min[k] || ok > c.max[k]) { miss = true; break; } continue; }
-      const inv = 1 / dk;
-      let ta = (c.min[k] - ok) * inv, tb = (c.max[k] - ok) * inv, s = -1;
-      if (ta > tb) { const q = ta; ta = tb; tb = q; s = 1; }
-      if (ta > t0) { t0 = ta; axis = a; sign = s; }
+    const mn = c.min, mx = c.max;
+    let t0 = 0, t1 = best, axis = -1, sign = 0;
+    if (px) { if (ox < mn.x || ox > mx.x) continue; }
+    else {
+      let ta = (mn.x - ox) * ix, tb = (mx.x - ox) * ix, sg = -1;
+      if (ta > tb) { const q = ta; ta = tb; tb = q; sg = 1; }
+      if (ta > t0) { t0 = ta; axis = 0; sign = sg; }
       if (tb < t1) t1 = tb;
-      if (t0 > t1) { miss = true; break; }
+      if (t0 > t1) continue;
     }
-    if (miss || axis < 0) continue;
+    if (py) { if (oy < mn.y || oy > mx.y) continue; }
+    else {
+      let ta = (mn.y - oy) * iy, tb = (mx.y - oy) * iy, sg = -1;
+      if (ta > tb) { const q = ta; ta = tb; tb = q; sg = 1; }
+      if (ta > t0) { t0 = ta; axis = 1; sign = sg; }
+      if (tb < t1) t1 = tb;
+      if (t0 > t1) continue;
+    }
+    if (pz) { if (oz < mn.z || oz > mx.z) continue; }
+    else {
+      let ta = (mn.z - oz) * iz, tb = (mx.z - oz) * iz, sg = -1;
+      if (ta > tb) { const q = ta; ta = tb; tb = q; sg = 1; }
+      if (ta > t0) { t0 = ta; axis = 2; sign = sg; }
+      if (tb < t1) t1 = tb;
+      if (t0 > t1) continue;
+    }
+    if (axis < 0) continue; // the origin is inside this box
     best = t0; hit = c; hitAxis = axis; hitSign = sign;
   }
   if (!hit) return null;
-  const normal = new THREE.Vector3(); normal[AX[hitAxis]] = hitSign;
-  return { t: best, point: new THREE.Vector3().copy(d).multiplyScalar(best).add(o), normal, collider: hit };
+  const normal = new THREE.Vector3(hitAxis === 0 ? hitSign : 0, hitAxis === 1 ? hitSign : 0, hitAxis === 2 ? hitSign : 0);
+  return { t: best, point: new THREE.Vector3(ox + dx * best, oy + dy * best, oz + dz * best), normal, collider: hit };
 }
 
 // Push an upright cylinder (feet at pos) out of every blocking box. Mutates pos (x and z only).
@@ -93,22 +113,40 @@ export function moveCylinder(colliders, pos, dx, dz, radius = CFG.PLAYER_RADIUS,
 // can travel before touching a collider (maxDist if nothing is in the way, 0 if it starts overlapping one).
 // With half = 0 it is a plain ray-distance query. Allocation-free; used by the camera. Skips noRay boxes.
 export function sweepBox(colliders, o, d, maxDist, half = 0) {
+  const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+  const px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9;
+  const ix = px ? 0 : 1 / dx, iy = py ? 0 : 1 / dy, iz = pz ? 0 : 1 / dz;
   let best = maxDist;
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
     if (c.noRay) continue;
-    let t0 = 0, t1 = best, miss = false;
-    for (let a = 0; a < 3; a++) {
-      const k = AX[a], ok = o[k], dk = d[k], lo = c.min[k] - half, hi = c.max[k] + half;
-      if (Math.abs(dk) < 1e-9) { if (ok <= lo || ok >= hi) { miss = true; break; } continue; }
-      const inv = 1 / dk;
-      let ta = (lo - ok) * inv, tb = (hi - ok) * inv;
+    const mn = c.min, mx = c.max;
+    let t0 = 0, t1 = best;
+    if (px) { if (ox <= mn.x - half || ox >= mx.x + half) continue; }
+    else {
+      let ta = (mn.x - half - ox) * ix, tb = (mx.x + half - ox) * ix;
       if (ta > tb) { const q = ta; ta = tb; tb = q; }
       if (ta > t0) t0 = ta;
       if (tb < t1) t1 = tb;
-      if (t0 >= t1) { miss = true; break; }
+      if (t0 >= t1) continue;
     }
-    if (!miss) best = t0;
+    if (py) { if (oy <= mn.y - half || oy >= mx.y + half) continue; }
+    else {
+      let ta = (mn.y - half - oy) * iy, tb = (mx.y + half - oy) * iy;
+      if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      if (ta > t0) t0 = ta;
+      if (tb < t1) t1 = tb;
+      if (t0 >= t1) continue;
+    }
+    if (pz) { if (oz <= mn.z - half || oz >= mx.z + half) continue; }
+    else {
+      let ta = (mn.z - half - oz) * iz, tb = (mx.z + half - oz) * iz;
+      if (ta > tb) { const q = ta; ta = tb; tb = q; }
+      if (ta > t0) t0 = ta;
+      if (tb < t1) t1 = tb;
+      if (t0 >= t1) continue;
+    }
+    best = t0;
   }
   return best;
 }

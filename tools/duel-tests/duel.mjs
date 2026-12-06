@@ -84,6 +84,8 @@ check('in-match chat reaches the other player', await until(a, () => [...documen
 check('typing in chat did not move the player or stay open', await b.evaluate(() => !__duel.game.match.typing && !__duel.game.controller.input.keys.KeyN && document.getElementById('talk-in').classList.contains('hidden')));
 
 // ---- second hit ends the round ----
+// (the emote starts a moment after the kill and ends with the round, so it is watched for rather than sampled)
+for (const pg of [a, b]) await pg.evaluate(() => { window.__emo = { me: false, foe: false }; setInterval(() => { const g = __duel.game; if (g.me.emote) __emo.me = true; if (g.foe.emote) __emo.foe = true; }, 10); });
 check('the second hit lands', (await shootAt(a, b, 1)) === 1);
 await until(a, () => !!__duel.game.match.outcome); await until(b, () => !!__duel.game.match.outcome);
 const hudEnd = [await a.evaluate(() => document.getElementById('banner-main').textContent), await b.evaluate(() => document.getElementById('banner-main').textContent), await b.evaluate(() => document.getElementById('watching').textContent)];
@@ -91,7 +93,7 @@ sa = await snap(a); sb = await snap(b);
 check('the HUD says who took the round and who the loser is watching', hudEnd.join('|') === 'Round to you|Round to Ada|Watching Ada', hudEnd);
 check('two hits end the round in both browsers', sa.phase === 'end' && sb.phase === 'end', [sa.phase, sb.phase]);
 check('the loser is down and spectates', !sb.me.alive && sb.spectating && !sb.canAct && !sa.spectating, sb);
-check('the winner emotes, on both screens (a moment after the kill)', (await until(a, () => __duel.game.me.emote, null, 2000)) && (await until(b, () => __duel.game.foe.emote, null, 2000)));
+check('the winner emotes, on both screens (a moment after the kill)', (await until(a, () => __emo.me && !__emo.foe, null, 3000)) && (await until(b, () => __emo.foe && !__emo.me, null, 3000)));
 check('the score is 1:0 for A in both browsers', sa.score.me === 1 && sa.score.foe === 0 && sb.score.me === 0 && sb.score.foe === 1, [sa.score, sb.score]);
 check('roundEnd names the winner and loser on both sides', (await events(a, 'roundEnd')).some((e) => e.winner === 'me' && e.loser === 'foe') && (await events(b, 'roundEnd')).some((e) => e.winner === 'foe' && e.loser === 'me'));
 check('nobody can be hit after the round has ended', await a.evaluate(() => { const g = __duel.game, hp = g.me.hp; g.match.playerHit(g.me, {}); return g.me.hp === hp; }));
