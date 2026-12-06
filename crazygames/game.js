@@ -358,6 +358,7 @@ function dash(dx,dy){
    take world units and convert; cx,cy are the world position of the top-left corner of the view. */
 let drawT=0,lastWalk=0,ACT=[],ACTP=[];
 function enemyFrame(e,T){
+  if(e.cai)return LFC.frame(e,T);
   const fr=e.fr,c=fr.cyc||fr.length,ty=e.type;let i=((T*(fr.fps||5)+e.ph*3)|0)%c;
   if(fr.length>c){
     if(ty==='frog'){if(e.air)i=c;}
@@ -392,13 +393,15 @@ function draw(){
     else{const ms=MERCH[l.kind].spr,sh=shadowFor(Math.round(28*Z));ctx.drawImage(sh,Math.round(l.x*Z-sh.width/2),Math.round((l.y+11)*Z-sh.height/2));
       if(ms.length)ds(ms[(T*2|0)%ms.length],l.x,l.y);else ds(ms,l.x,l.y,p.x<l.x);
       ds(SP.coin.fr[REDUCED?0:(T*7|0)&3],l.x,l.y-(ms.length?17:12)+(REDUCED?0:Math.sin(T*3+l.x)*1.5));}}
+  if(window.LFC)LFC.ground(cx,cy);   /* objective structures, warnings and whatever lies on the ground: under the actors */
   // poison: a marked target while the glob is in the air, then a pool
   for(const h of G.hz){
     if(Math.abs(h.x-p.x)>hw+h.r+30||Math.abs(h.y-p.y)>hh_+h.r+40)continue;
     if(h.t<h.fly){const u=h.t/h.fly;ctx.fillStyle='#7ac83a';ctx.globalAlpha=.1+.14*u;disc(h.x,h.y,h.r);ctx.globalAlpha=1;ctx.fillStyle='#d8ff8a';ring(h.x,h.y,h.r,1,8,REDUCED?0:T*.6);
-      const gx=h.sx+(h.x-h.sx)*u,gy=h.sy+(h.y-h.sy)*u,sh=shadowFor(Math.round(6*Z));ctx.drawImage(sh,Math.round(gx*Z-sh.width/2),Math.round((gy+2)*Z));ds(SP.glob,gx,gy-Math.sin(u*Math.PI)*22);}
-    else{const al=Math.min(1,(h.fly+h.life-h.t)*2),rp=Math.round(h.r*Z),pc=poolFor(rp,1);ctx.globalAlpha=al;ctx.drawImage(pc,Math.round(h.x*Z)-rp,Math.round(h.y*Z)-rp);
-      const hx_=Math.round(h.x),hy_=Math.round(h.y);for(let i=0;i<4;i++){const hh=hash(i*5+hx_,i*11+hy_),a=(hh%628)/100,rr=(.2+((hh>>>10)%50)/100)*h.r,fr=REDUCED?0:(T*1.6+i*.37)%1;ds(SP.bub[fr<.7?0:1],h.x+Math.cos(a)*rr,h.y+Math.sin(a)*rr-fr*3);}
+      const gx=h.sx+(h.x-h.sx)*u,gy=h.sy+(h.y-h.sy)*u,sh=shadowFor(Math.round(6*Z));ctx.drawImage(sh,Math.round(gx*Z-sh.width/2),Math.round((gy+2)*Z));ds(h.kd?CSP.burr[(T*8|0)&1]:SP.glob,gx,gy-Math.sin(u*Math.PI)*22);}
+    else{const al=Math.min(1,(h.fly+h.life-h.t)*2),rp=Math.round(h.r*Z),pc=poolFor(rp,h.kd?2:1);ctx.globalAlpha=al;ctx.drawImage(pc,Math.round(h.x*Z)-rp,Math.round(h.y*Z)-rp);
+      const hx_=Math.round(h.x),hy_=Math.round(h.y);if(h.kd)for(let i=0;i<6;i++){const hh=hash(i*5+hx_,i*11+hy_),a=i/6*TAU+(hh%100)/100,rr=i?(.45+((hh>>>10)%30)/100)*h.r:0;ds(CSP.thorn[hh>>>20&1],h.x+Math.cos(a)*rr,h.y+Math.sin(a)*rr*.8-3,hh>>>21&1);}
+      else for(let i=0;i<4;i++){const hh=hash(i*5+hx_,i*11+hy_),a=(hh%628)/100,rr=(.2+((hh>>>10)%50)/100)*h.r,fr=REDUCED?0:(T*1.6+i*.37)%1;ds(SP.bub[fr<.7?0:1],h.x+Math.cos(a)*rr,h.y+Math.sin(a)*rr-fr*3);}
       ctx.globalAlpha=1;}}
   // burning pools
   // burning pools, newest first; once they cover a few screens the older ones keep only their flames
@@ -419,20 +422,21 @@ function draw(){
   for(const e of G.en)if(Math.abs(e.x-p.x)<hw+34&&Math.abs(e.y-p.y)<hh_+34)list.push(e);
   list.push(p);list.sort((a,b)=>a.y-b.y);
   const crowd=list.length>350;
-  for(const e of list){if(crowd&&e!==p&&e.sc===1)continue;const r=e===p?4.5:e.r,sh=shadowFor(Math.max(4,Math.round(r*2.2*Z))),fy=e===p?7.4:e.d.spr[0].h*e.sc/2-1;ctx.drawImage(sh,Math.round(e.x*Z-sh.width/2),Math.round((e.y+fy)*Z-sh.height/2));}
+  for(const e of list){if((crowd&&e!==p&&e.sc===1)||e.sc<.1)continue;const r=e===p?4.5:e.r,sh=shadowFor(Math.max(4,Math.round(r*2.2*Z))),fy=e===p?7.4:e.d.fy?e.d.fy*e.sc:e.d.spr[0].h*e.sc/2-1;ctx.drawImage(sh,Math.round(e.x*Z-sh.width/2),Math.round((e.y+fy)*Z-sh.height/2));}
   for(const e of list){
     if(e===p){const hs=HEROES[G.hero].spr,mv=p.walk!==lastWalk;let s;
       if(hs.walk)s=mv?hs.walk[(p.walk*1.15|0)%hs.walk.length]:hs.idle[REDUCED?0:(T*3|0)%13===0?3:[0,0,1,1,2,2,1,1][(T*3|0)&7]];else s=hs[(p.walk|0)%hs.length];
       ds(s,p.x,p.y-1,p.left,p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
-    const s=enemyFrame(e,T),hh=s.h*e.sc/2;
-    if(e.elite||e.boss){const g=e.boss&&e.rage?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.6:.55+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
-    ds(s,e.x,e.y-e.air,p.x<e.x,e.flash>(e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4?9:.04),e.sc);
+    if(e.sc<.1)continue;   /* a boss under the ground or between places */
+    const s=enemyFrame(e,T),hh=s.h*e.sc/2,oy=(e.d.oy||0)*e.sc;
+    if(e.elite||e.boss){const g=e.boss&&(e.rage||e.rg)?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.6:.55+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
+    ds(s,e.x,e.y-e.air-oy,p.x<e.x,e.flash>(e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4?9:.04),e.sc);
     if(e.boss&&e.st===1){ctx.fillStyle='rgba(255,106,85,.85)';const d=Math.max(2,Math.round(Z*1.2));for(let q=24;q<170;q+=5)ctx.fillRect(Math.round((e.x+e.dx*q)*Z),Math.round((e.y+e.dy*q)*Z),d,d);}
     if(e.type==='gazer'&&e.st){
       if(e.st===1){ctx.fillStyle='rgba(255,106,85,.9)';const ph=REDUCED?0:(T*24)%4,d=Math.max(1,Math.round(Z*.7));for(let q=8+ph;q<230;q+=4)ctx.fillRect(Math.round((e.x+e.dx*q)*Z),Math.round((e.y+e.dy*q)*Z),d,d);}
       else{const d=Math.round(Z*3.4),d2=Math.max(2,Math.round(Z*1.6));ctx.fillStyle='#e2553e';for(let q=6;q<230;q+=1.5)ctx.fillRect(Math.round((e.x+e.dx*q)*Z)-(d>>1),Math.round((e.y+e.dy*q)*Z)-(d>>1),d,d);
         ctx.fillStyle='#fff3c4';for(let q=6;q<230;q+=1.5)ctx.fillRect(Math.round((e.x+e.dx*q)*Z)-(d2>>1),Math.round((e.y+e.dy*q)*Z)-(d2>>1),d2,d2);}}
-    if(e.elite||e.boss){const w=e.boss?30:14;bar(e.x-w/2,e.y-hh-4,w,e.hp/e.mhp,e.boss?'#e2553e':'#f4b740',e.boss?'#ff8a70':'#ffe08a');}
+    if(e.elite||e.boss){const w=e.boss?30:14;bar(e.x-w/2,e.y-hh-4-oy-(e.boss?e.air:0),w,e.hp/e.mhp,e.boss?'#e2553e':'#f4b740',e.boss?'#ff8a70':'#ffe08a');}
   }
   lastWalk=p.walk;
   poofStep(rdt);poofDraw();
@@ -449,7 +453,8 @@ function draw(){
     else if(o.k==='glaive')ds(SP.glaive[REDUCED?0:(T*22|0)&7],o.x,o.y);
     else if(o.k==='flask'){const u=o.t/.5;ds(SP.flask.rot[REDUCED?0:(o.t*18|0)&7],o.x,o.y-Math.sin(u*Math.PI)*18);}}
   ctx.globalAlpha=1;
-  {const eb=SP.ebul.fr[REDUCED?0:(T*9|0)&1];for(const b of G.eb)if(Math.abs(b.x-p.x)<hw+6&&Math.abs(b.y-p.y)<hh_+6)ds(eb,b.x,b.y);}
+  {const f=REDUCED?0:(T*9|0)&1,eb=SP.ebul.fr[f];for(const b of G.eb)if(Math.abs(b.x-p.x)<hw+6&&Math.abs(b.y-p.y)<hh_+6){const s=b.s;ds(s?s.length?s[f]:s:eb,b.x,b.y);}}
+  if(window.LFC)LFC.draw(cx,cy);   /* strikes as they land, fire, bars and numbers: over the actors, under the fog and the dark */
   // effects
   let bolts=0,discs=0;const boltMax=4+Math.round(14*FXv);
   for(const f of G.fx){
@@ -464,7 +469,6 @@ function draw(){
   // lantern glow, drifting fog
   if(FXv>.05){const g=GLOW.lamp,lx=p.x+(p.left?-7.5:7.5),fl=REDUCED?1:.86+.14*Math.sin(T*9)*Math.sin(T*23.7);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fl*Math.min(1,.4+FXv);ctx.drawImage(g,Math.round(lx*Z-g.width/2),Math.round((p.y-3)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
   fogDraw(cx,cy,vx1,vy1,T,FXv);
-  if(window.LFC)LFC.draw(cx,cy); // MERGE-TODO: check this runs in the right coordinate space and layer
   ctx.setTransform(1,0,0,1,0,0);
   // darkness beyond the lantern
   ctx.drawImage(lightCv,0,0);
@@ -476,6 +480,7 @@ function draw(){
   // off-screen pointers
   for(const l of G.lm)if(l.kind==='broker'&&l.stock!==0)pointer(l.x-cx,l.y-cy,'#ff5a7a');
   for(const e of G.en)if(e.boss)pointer(e.x-cx,e.y-cy,'#e2553e');
+  if(window.LFC)LFC.hud(cx,cy);
   if(state!=='title')minimap();
   if(joy.on){const jx=joy.ox/SCALE,jy=joy.oy/SCALE;ctx.globalAlpha=.5;ctx.fillStyle='#d4e3cf';ring(jx,jy,13,1);ctx.globalAlpha=.85;ctx.fillStyle=K;disc(jx+joy.x*10,jy+joy.y*10,4.6);ctx.fillStyle='#f4b740';disc(jx+joy.x*10,jy+joy.y*10,3.6);ctx.globalAlpha=1;}
 }
@@ -491,7 +496,7 @@ function minimap(){
     g.fillStyle='rgba(240,96,70,.7)';for(let i=0;i<G.en.length;i+=2){const e=G.en[i];if(Math.abs(e.x)<B&&Math.abs(e.y)<B)g.fillRect(mx(e.x),my(e.y),d,d);}
     for(const l of G.lm){if(!l.seen)continue;const x=mx(l.x),y=my(l.y);g.fillStyle='#060b0a';g.fillRect(x-(d3>>1),y-(d3>>1),d3,d3);g.fillStyle=l.k==='well'?(G.t>=l.ready?'#63d6c1':'#5a6c64'):l.kind==='broker'?'#ff5a7a':'#f4b740';g.fillRect(x-(d2>>1),y-(d2>>1),d2,d2);}
     for(const e of G.en)if(e.boss){const x=mx(e.x),y=my(e.y);g.fillStyle='#060b0a';g.fillRect(x-d2-1,y-d2-1,2*d2+2,2*d2+2);g.fillStyle=(G.t*4|0)&1?'#ff3a2a':'#ffb0a0';g.fillRect(x-d2,y-d2,2*d2,2*d2);}
-    if(window.LFC)LFC.minimap(mx,my,g); // MERGE-TODO: content.js still draws on the main ctx with the old minimap scale
+    if(window.LFC)LFC.minimap(mx,my,g,d2);
     {const x=mx(p.x),y=my(p.y);g.fillStyle='#060b0a';g.fillRect(x-(d3>>1),y-(d3>>1),d3,d3);g.fillStyle='#ffffff';g.fillRect(x-(d2>>1),y-(d2>>1),d2,d2);}
   }
   ctx.drawImage(mmCv,x0-pad,y0-pad);

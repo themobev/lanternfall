@@ -563,7 +563,7 @@ function shadowFor(wPx){let c=shadowC.get(wPx);if(c)return c;const h=Math.max(2,
   c=cvFrom(b,wPx,h);shadowC.set(wPx,c);return c;}
 /* burning / poison pool of a given radius: tint, glowing inner edge, crisp rim */
 function poolFor(rPx,kind){const key=kind*4096+rPx;let c=poolC.get(key);if(c)return c;if(poolC.size>14)poolC.clear();
-  const S=rPx*2+1,b=new Uint32Array(S*S),A=kind?[[122,200,58],[164,224,90],[216,255,138]]:[[226,85,62],[244,130,50],[255,210,120]],z=Z;
+  const S=rPx*2+1,b=new Uint32Array(S*S),A=kind===2?[[96,104,48],[150,160,80],[214,220,150]]:kind?[[122,200,58],[164,224,90],[216,255,138]]:[[226,85,62],[244,130,50],[255,210,120]],z=Z;
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){const d=Math.hypot(x-rPx,y-rPx);if(d>rPx+.5)continue;const e=rPx-d,h=hash(x,y),bz=BAYER[(x&7)+(y&7)*8];
     b[y*S+x]=e<Math.max(1,z*.6)?pk(A[1][0],A[1][1],A[1][2],235):e<z*3.2?pk(A[1][0],A[1][1],A[1][2],bz<(1-e/(z*3.2))*64?100:40):(h&127)===0?pk(A[2][0],A[2][1],A[2][2],130):pk(A[0][0],A[0][1],A[0][2],bz<20?46:34);}
   c=cvFrom(b,S,S);poolC.set(key,c);return c;}

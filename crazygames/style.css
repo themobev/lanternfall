@@ -47,7 +47,7 @@ p{margin:6px 0;max-width:60ch}
 @media(max-width:720px){.cols{grid-template-columns:1fr}}
 .heroes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .hero{display:grid;grid-template-columns:60px 1fr;gap:8px;align-items:center;text-align:left;padding:8px;min-width:0}
-.hero img{width:60px;height:54px}
+.hero img{width:60px;height:60px;margin:-3px 0}
 .hero b{font-family:var(--display);font-weight:500;display:block;font-size:20px}
 .hero small{font-size:17px;color:var(--dim);display:block}
 .hero.sel{border-color:var(--amber);background:#2a3d2c}
@@ -135,7 +135,7 @@ p{margin:6px 0;max-width:60ch}
   .card .price{font-size:17px}
   .cols{margin-top:8px;gap:14px}
   .hero{grid-template-columns:60px 1fr;gap:6px;padding:2px 6px}
-  .hero img{width:60px;height:54px;margin:-6px 0}
+  .hero img{width:60px;height:60px;margin:-9px 0}
   .hero b{font-size:17px}.hero small{font-size:15px}
   .dread{margin-top:6px;padding:4px 8px}
   .startrow,#over .row{position:sticky;bottom:-6px;margin:6px -12px 0;padding:6px 12px 8px;background:var(--bog);border-top:2px solid var(--bog2);z-index:1}
