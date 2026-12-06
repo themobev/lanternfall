@@ -4,7 +4,7 @@ const SFX={hit:['square',220,110,.05,.03],kill:['triangle',330,90,.08,.05],gem:[
   shoot:['square',520,300,.04,.015],zap:['sawtooth',900,120,.12,.04],boom:['sawtooth',120,40,.35,.1],pick:['sine',520,1040,.15,.06],boss:['sawtooth',70,50,.8,.1]};
 function tone(type,f0,f1,dur,vol,delay){const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
   vol*=META.vol*1.4;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+dur+.02);}
-function sfx(n){if(!AC||META.muted||FAST||META.vol<=0)return;const t=AC.currentTime;if(lastS[n]&&t-lastS[n]<.06)return;lastS[n]=t;
+function sfx(n){if(!AC||META.muted||window.PMUTE||FAST||META.vol<=0)return;const t=AC.currentTime;if(lastS[n]&&t-lastS[n]<.06)return;lastS[n]=t;
   if(n==='level'){[523,659,784,1047].forEach((f,i)=>tone('square',f,f,.12,.05,i*.07));return;}
   const d=SFX[n];tone(d[0],d[1],d[2],d[3],d[4]);}
 function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}}
@@ -12,7 +12,7 @@ function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkit
 /* ---------- saved progress ---------- */
 let META={v5:1,best:null,muted:false,hero:0,dread:0,off:[],fx:1,vol:.7,auto:false,runs:[]};
 try{const s=JSON.parse(localStorage.getItem('lanternfall.v1'));if(s&&typeof s==='object'){if(!s.v5){s.dread=0;s.best=null;}delete s.gold;delete s.up;META=Object.assign(META,s);META.v5=1;if(!Array.isArray(META.off))META.off=[];if(!Array.isArray(META.runs))META.runs=[];if(typeof META.fx!=='number')META.fx=1;if(typeof META.vol!=='number')META.vol=.7;}}catch(e){}
-function save(){try{localStorage.setItem('lanternfall.v1',JSON.stringify(META));}catch(e){}}
+function save(){try{const v=JSON.stringify(META);if(window.PLATFORM)PLATFORM.setItem('lanternfall.v1',v);else localStorage.setItem('lanternfall.v1',v);}catch(e){}}
 
 /* ---------- definitions ---------- */
 const HEROES=[
@@ -182,6 +182,7 @@ function mkEnemy(type,x,y,mods){
   if(mods)Object.assign(e,mods);
   if(e.elite||e.boss){e.hp*=Math.sqrt(W);e.spd*=Math.min(1.5,1+.04*Math.max(0,m-8));}
   if(e.elite){e.hp=Math.max(e.hp*8,240*hpMul*Math.sqrt(W)*(1+.6*G.bosses));e.sc=2;e.r*=1.8;e.xp*=25;e.dmg*=1.8;}
+  if(e.boss&&!G.bosses){e.hp*=.6;e.dmg*=.7;} // the first boss of a run is gentler, so new players get past it
   if(e.boss){e.hp*=3*(1+.6*G.bosses);e.sc=3;e.sa=0;e.sT=0;e.vl=0;e.tm=2;}
   e.mhp=e.hp;G.en.push(e);return e;
 }

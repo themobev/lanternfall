@@ -287,24 +287,24 @@ function complete(o){
 function uncurse(){const c=G.c;if(!c.curse)return;c.curse=null;for(const e of G.en)if(e.cz){e.cz=0;e.spd/=1.25;e.dmg/=1.4;}}
 function surge(o,dt,k){const m=G.t/60,cap=Math.min(680,(70+m*30)*1.5);o.acc+=dt*rateNow(m)*k;while(o.acc>=1){o.acc-=1;if(G.en.length<cap){const q=ringPos();mkEnemy(pickType(),q[0],q[1]);}}}
 function objectives(dt){
-  const c=G.c,p=G.p,m=G.t/60;
+  const c=G.c,p=G.p,m=G.t/60,calm=G.t<75; // nothing dangerous wakes in the first 75 seconds, so a new player cannot blunder into a fight they cannot win
   for(const o of c.ob){
     const d=Math.hypot(o.x-p.x,o.y-p.y),k=o.k;
     if(k==='beacon'){
-      if(!o.st){if(d<44){o.st=1;o.need=Math.min(50,25+m+1.5*c.on);o.pr=0;o.mid=0;o.out=0;c.act=o;toast('Hold the beacon');sfx('boss');}}
+      if(!o.st){if(d<44&&!calm){o.st=1;o.need=Math.min(50,25+m+1.5*c.on);o.pr=0;o.mid=0;o.out=0;c.act=o;toast('Hold the beacon');sfx('boss');}}
       else{if(d<44){o.pr+=dt;o.out=0;}else{o.pr=Math.max(0,o.pr-dt*.5);o.out+=dt;if(o.out>10&&o.pr<=0){o.st=0;if(c.act===o)c.act=null;toast('The beacon goes cold');continue;}}
         surge(o,dt,.5);
         if(!o.mid&&o.pr>=o.need*.5){o.mid=1;const q=ringPos();mkEnemy(pickType(),q[0],q[1],{elite:true});}
         if(o.pr>=o.need){for(const e of G.en)if(!e.dead&&!e.boss&&!e.elite&&Math.abs(e.x-o.x)<150&&Math.abs(e.y-o.y)<150)kill(e);complete(o);}}}
     else if(k==='shrine'){
-      if(o.st===0){if(d<14&&!c.curse){o.st=1;o.t=35;o.k0=G.kills;o.q=Math.round(clamp(rateNow(m)*35*Math.min(.5,.3+.015*c.on),20,600));c.curse=o;c.act=o;toast('The shrine wakes. Kill '+o.q+' before it sleeps');sfx('boss');}}
+      if(o.st===0){if(d<14&&!c.curse&&!calm){o.st=1;o.t=35;o.k0=G.kills;o.q=Math.round(clamp(rateNow(m)*35*Math.min(.5,.3+.015*c.on),20,600));c.curse=o;c.act=o;toast('The shrine wakes. Kill '+o.q+' before it sleeps');sfx('boss');}}
       else if(o.st===1){o.t-=dt;surge(o,dt,.4);
         for(const e of G.en)if(!e.cz&&!e.boss){e.cz=1;e.spd*=1.25;e.dmg*=1.4;e.hp*=1.3;e.mhp*=1.3;}
         if(G.kills-o.k0>=o.q){uncurse();complete(o);}
         else if(o.t<=0){uncurse();o.st=2;o.t=45;if(c.act===o)c.act=null;toast('The shrine goes quiet. It will wake again');}}
       else{o.t-=dt;if(o.t<=0)o.st=0;}}
     else if(k==='lair'){
-      if(!o.st){if(d<140){o.st=1;c.act=o;const e=mkEnemy('champ',o.x,o.y,{elite:true}),f=1.5+.5*Math.min(9,c.cn);e.hp*=f;e.mhp=e.hp;e.cai='champ';e.ob=o;e.nm='Marked Champion';o.e=e;
+      if(!o.st){if(d<140&&!calm){o.st=1;c.act=o;const e=mkEnemy('champ',o.x,o.y,{elite:true}),f=1.5+.5*Math.min(9,c.cn);e.hp*=f;e.mhp=e.hp;e.cai='champ';e.ob=o;e.nm='Marked Champion';o.e=e;
           const n=Math.min(12,3+m|0);for(let i=0;i<n;i++)mkEnemy(pickType(),o.x+rnd(-40,40),o.y+rnd(-40,40));toast('A Marked champion wakes');sfx('boss');}}
       else if(o.e&&!o.e.dead){o.x=o.e.x;o.y=o.e.y;}
       else{o.st=0;o.e=null;o.x=o.hx;o.y=o.hy;if(c.act===o)c.act=null;}}   /* the champion vanished without dying: reset the lair */
