@@ -165,6 +165,58 @@ check('every sight-line (peek) shot lands where the dot is', scan.peekMiss === 0
 check('no sight-line shot reaches its mark from a shooter who is completely behind cover', scan.ghost === 0 && scan.ghostGun < scan.reach * 0.03, scan.bad);
 check('the "shot blocked" answer matches what the bullet would do', scan.cueWrong === 0, scan.bad);
 
+// ---- the gun hand follows the shoulder, so both shoulders shoot alike ----
+// The house front is the same seen in a mirror (door in the middle, a window either side), so every pose there has
+// a mirror image; a right-shoulder pose and its mirror image over the left shoulder must give the same kind of shot.
+const mirror = await p.evaluate(() => {
+  const g = __duel.game, T = g.THREE, me = g.me, o = new T.Vector3(), d = new T.Vector3(), v = new T.Vector3();
+  const spots = [];
+  for (let x = -4.6; x <= 4.61; x += 0.3) for (const z of [16.75, 17.1, 17.8]) spots.push([x, z]);
+  for (let x = -1.2; x <= 1.21; x += 0.3) for (const z of [15.3, 15.9, 16.4]) spots.push([x, z]);
+  const res = {}; let differ = 0;
+  const kinds = { 1: [], '-1': [] };
+  for (const sh of [1, -1]) {
+    const out = res[sh] = { n: 0, gun: 0, peek: 0, wall: 0, blocked: 0, side: 0 };
+    for (const [x0, z] of spots) for (const yaw0 of [-0.8, -0.4, -0.15, 0, 0.15, 0.4, 0.8]) for (const pitch of [-0.7, -0.2, 0, 0.12]) {
+      const x = x0 * sh, yaw = yaw0 * sh;
+      me.pos.set(x, 0, z); me.yaw = yaw; me.pitch = pitch; g.controller.shoulder = sh; g.time += 1;
+      for (let i = 0; i < 14; i++) __duel.step(1 / 60);
+      if (Math.hypot(me.pos.x - x, me.pos.z - z) > 0.01) { kinds[sh].push('x'); continue; }
+      const r = g.controller.aimRay(), s = g.pistol.solve(me, r); o.fromArray(s.o); d.fromArray(s.d); out.n++;
+      const along = v.copy(o).sub(r.origin).dot(r.dir), peek = d.dot(r.dir) > 0.99999 && v.copy(r.origin).addScaledVector(r.dir, along).distanceTo(o) < 0.01 && o.distanceTo(me.muzzle) > 0.05;
+      const kind = peek ? 'peek' : o.distanceTo(me.muzzle) < 0.01 ? 'gun' : 'wall'; out[kind]++; kinds[sh].push(kind);
+      if (g.pistol.blocked(me, r)) out.blocked++;
+      // the muzzle is on the camera's side of the body
+      if (((me.muzzle.x - me.pos.x) * Math.cos(me.yaw) - (me.muzzle.z - me.pos.z) * Math.sin(me.yaw)) * sh > 0.15) out.side++;
+    }
+  }
+  for (let i = 0; i < kinds[1].length; i++) if (kinds[1][i] !== kinds[-1][i]) differ++;
+  g.controller.shoulder = 1;
+  return { right: res[1], left: res[-1], differ };
+});
+note('mirrored aim scan: ' + JSON.stringify(mirror));
+const near = (a, b) => Math.abs(a - b) <= Math.max(6, 0.08 * Math.max(a, b));
+check('the revolver is on the camera\'s side of the body over either shoulder', mirror.right.side === mirror.right.n && mirror.left.side === mirror.left.n && mirror.left.n > 2500, mirror);
+check('mirrored poses give the same shots over the left shoulder as over the right (sight-line, blocked, into-the-wall)',
+  mirror.left.n === mirror.right.n && near(mirror.left.peek, mirror.right.peek) && near(mirror.left.blocked, mirror.right.blocked) && near(mirror.left.wall, mirror.right.wall) && mirror.differ < mirror.right.n * 0.02, mirror);
+
+// the hand-over itself: quick, the muzzle crosses in front of the body without a jump, and a shot fired half-way is an ordinary shot
+const swap = await p.evaluate(() => {
+  const g = __duel.game, me = g.me, right = () => (me.muzzle.x - me.pos.x) * Math.cos(me.yaw) - (me.muzzle.z - me.pos.z) * Math.sin(me.yaw);
+  me.pos.set(0, 0, 9); me.yaw = 0; me.pitch = 0; g.controller.shoulder = 1; g.time += 1; for (let i = 0; i < 20; i++) __duel.step(1 / 60);
+  const r = { from: right(), frames: 0, maxStep: 0, hand: 0, mid: null };
+  g.controller.input.swap = true; let prev = me.muzzle.clone();
+  for (let i = 0; i < 40; i++) {
+    __duel.step(1 / 60);
+    r.maxStep = Math.max(r.maxStep, me.muzzle.distanceTo(prev)); prev.copy(me.muzzle);
+    if (i === 5) { const s = g.pistol.solve(me, g.controller.aimRay()); r.mid = Math.hypot(s.o[0] - me.muzzle.x, s.o[1] - me.muzzle.y, s.o[2] - me.muzzle.z); }
+    if (!r.frames && right() < -0.3) r.frames = i + 1;
+  }
+  r.to = right(); r.hand = me.hand; g.controller.input.swap = true; for (let i = 0; i < 30; i++) __duel.step(1 / 60); r.back = right();
+  return r;
+});
+check('Q hands the revolver across in about a fifth of a second, without the muzzle jumping', swap.from > 0.3 && swap.to < -0.3 && swap.back > 0.3 && swap.hand === -1 && swap.frames > 4 && swap.frames <= 16 && swap.maxStep < 0.2 && swap.mid < 0.01, swap);
+
 // ---- the cue on screen: on when blocked, off in the open, and steady while the aim sweeps across an edge ----
 const cue = await p.evaluate(async () => {
   const g = __duel.game, me = g.me, el = document.getElementById('blocked'), on = () => el.classList.contains('on');

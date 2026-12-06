@@ -8,7 +8,8 @@
 // }
 // Optional extras (not required by anyone):
 //   sensitivity            mouse-look multiplier, default 1
-//   shoulder               +1 = camera over the right shoulder, -1 = left (read/write); swapShoulder() toggles (Q)
+//   shoulder               +1 = camera over the right shoulder, -1 = left (read/write); swapShoulder() toggles (Q).
+//                          update() copies it to me.hand, so the character holds the revolver on that side
 //   input.dash, input.swap one-shot flags (set true to dash / swap shoulder on the next update), input.dx/dy
 //   view                   read-only snapshot of the camera rig for tests and the HUD: { head, pivot, dist, wantDist,
 //                          sideFrac, fade, radius, emote, tucked }
@@ -188,6 +189,7 @@ export function createController(game) {
     const q = !!k.KeyQ;
     if (input.swap || (q && !prevQ)) api.shoulder = -api.shoulder;
     prevQ = q; input.swap = false;
+    me.hand = api.shoulder < 0 ? -1 : 1;   // the gun hand follows the camera shoulder, so the barrel stays near the sight line
 
     // ---- walk and dash ----
     me.dashCd = Math.max(0, me.dashCd - dt);

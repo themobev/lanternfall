@@ -22,6 +22,8 @@ export function makePlayer(id) {
     hitAt: -99,
     diedAt: -99,
     emote: false,            // true while doing the win emote
+    hand: 1,                 // which hand holds the revolver: 1 right, -1 left. The local player's follows the camera
+                             // shoulder (controller.js); the opponent's arrives over the network (match.js)
     protectedUntil: 0,
     muzzle: new THREE.Vector3(), // world position of the gun barrel tip, refreshed every frame by main.js
   };

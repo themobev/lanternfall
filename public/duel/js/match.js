@@ -183,6 +183,7 @@ export function createMatch(game) {
     send({
       k: 's', g, r: m.round, p: [r3(me.pos.x), r3(me.pos.y), r3(me.pos.z)], y: r3(me.yaw), t: r3(me.pitch),
       h: me.hp, al: me.alive ? 1 : 0, em: me.emote ? 1 : 0, d: r3(Math.max(0, me.dashT)), v: [r3(me.moveX), r3(me.moveZ)],
+      hd: me.hand === -1 ? -1 : 1,   // gun hand (a peer from before this field does not send it: taken as right)
     });
   }
 
@@ -194,7 +195,7 @@ export function createMatch(game) {
       t: now(), x: clamp(s.p[0], b.minX, b.maxX), y: clamp(s.p[1], -5, 30), z: clamp(s.p[2], b.minZ, b.maxZ),
       yaw: Math.atan2(Math.sin(s.y), Math.cos(s.y)), pitch: clamp(s.t, -1.6, 1.6),
       vx: Array.isArray(s.v) && fin(s.v[0]) ? clamp(s.v[0], -40, 40) : 0, vz: Array.isArray(s.v) && fin(s.v[1]) ? clamp(s.v[1], -40, 40) : 0,
-      dash: fin(s.d) ? clamp(s.d, 0, 1) : 0,
+      dash: fin(s.d) ? clamp(s.d, 0, 1) : 0, hand: s.hd === -1 ? -1 : 1,
     };
     const last = buf[buf.length - 1];
     if (last && Math.hypot(e.x - last.x, e.y - last.y, e.z - last.z) > TUNE.SNAP_DIST) buf.length = 0; // teleport: do not slide
@@ -300,7 +301,7 @@ export function createMatch(game) {
     } else { foe.pos.set(a.x, a.y, a.z); foe.yaw = a.yaw; foe.pitch = a.pitch; }
     const stale = rt - buf[buf.length - 1].t > TUNE.STALE_MS || !foe.alive;
     foe.moveX = stale ? 0 : s.vx; foe.moveZ = stale ? 0 : s.vz; foe.speed = Math.hypot(foe.moveX, foe.moveZ);
-    foe.dashT = stale ? 0 : s.dash;
+    foe.dashT = stale ? 0 : s.dash; foe.hand = s.hand;
   }
 
   const m = {
@@ -319,7 +320,7 @@ export function createMatch(game) {
       me.name = cleanName(opts.name) || settings.name || 'You';
       foe.name = m.mode === 'net' ? (cleanName(opts.peerName) || 'Opponent') : 'Bot';
       me.side = role === 'offer' ? 0 : 1; foe.side = 1 - me.side;
-      me.authoritative = true; foe.authoritative = m.mode === 'bot';
+      me.authoritative = true; foe.authoritative = m.mode === 'bot'; foe.hand = 1;
       game.chars.me.setTint(CFG.TINTS[me.side]); game.chars.foe.setTint(CFG.TINTS[foe.side]);
       g = 0; reported = false; m.peerGone = false; m.typing = false;
       lastHeard = lastTick = now(); lastShotIn = 0;

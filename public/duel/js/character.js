@@ -1,7 +1,9 @@
 // The Dustdraw cowboy: an original low-poly character built from primitives, with fully procedural animation.
 // Contract: createCharacter() -> { group, update(dt, time, p), getMuzzle(out), setTint(hex) }
 //   group is placed at p.pos, turned to p.yaw; the model stands with its feet at the group's origin,
-//   faces -Z at yaw 0 and holds the revolver in its right hand (+X) at hip height.
+//   faces -Z at yaw 0 and holds the revolver at hip height in the hand given by p.hand: 1 (or missing) = right
+//   (+X), -1 = left. When p.hand changes the gun is passed across in front of the belt (TUNE.HAND_SWAP_TIME) and
+//   the holster, recoil, emote and stance mirror with it; getMuzzle follows the gun throughout.
 // Optional extras (safe to ignore): setFade(alpha 0..1), getHead(out), getChest(out) (world positions).
 //
 // How it works: every frame `update` rebuilds the whole pose from scratch (rest pose, then layers: idle, locomotion,
@@ -23,6 +25,7 @@ const TUNE = {
   },
   DEFAULT_TINT: 0xb5412f,
   GUN_SCALE: 1.4,                // the revolver is deliberately oversized so it reads from behind and at range
+  HAND_SWAP_TIME: 0.2,           // seconds to pass the revolver from one hand to the other when p.hand changes
   // locomotion
   WALK_SPEED: CFG.WALK_SPEED,   // speed at which the cycle reaches full stride
   STRIDE_MIN: 0.9,              // metres travelled per full leg cycle at a crawl ...
@@ -118,6 +121,18 @@ const gL = { a: 0, s: 0, lift: 0, mid: 0 }, gR = { a: 0, s: 0, lift: 0, mid: 0 }
 let instanceCount = 0;
 const _v = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _qWant = new THREE.Quaternion();
 const _qDead = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 1.35, 0));
+const _qDeadL = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, -1.35, 0));
+// Arm poses are worked out in the right arm's frame { x, y, z, e (elbow) }; a left arm uses (x, -y, -z).
+const _aGun = { x: 0, y: 0, z: 0, e: 0 }, _aFree = { x: 0, y: 0, z: 0, e: 0 }, _aOut = { x: 0, y: 0, z: 0, e: 0 };
+const PASS = { x: -0.1, y: -0.15, z: -0.5, e: 0.8 }; // hand in front of the belt buckle: where the gun changes hands
+// w = how much of a gun arm this arm is: 0 free arm, 0.5 the hand-over pose, 1 gun arm
+function armPose(w, out) {
+  if (w >= 1) { out.x = _aGun.x; out.y = _aGun.y; out.z = _aGun.z; out.e = _aGun.e; return out; }
+  if (w <= 0) { out.x = _aFree.x; out.y = _aFree.y; out.z = _aFree.z; out.e = _aFree.e; return out; }
+  const a = w < 0.5 ? _aFree : PASS, b = w < 0.5 ? PASS : _aGun, t = ss(0, 1, w < 0.5 ? w * 2 : w * 2 - 1);
+  out.x = lerp(a.x, b.x, t); out.y = lerp(a.y, b.y, t); out.z = lerp(a.z, b.z, t); out.e = lerp(a.e, b.e, t);
+  return out;
+}
 
 // ------------------------------------------------------------------------------------------------ the character
 export function createCharacter() {
@@ -149,7 +164,7 @@ export function createCharacter() {
   const shR = joint(chest, 0.265, 0.4, 0), elR = joint(shR, 0, -UPPER, 0), haR = joint(elR, 0, -FORE, 0);
   const legL = joint(hips, -0.112, -0.02, 0), knL = joint(legL, 0, -THIGH, 0), ftL = joint(knL, 0, -SHIN, 0);
   const legR = joint(hips, 0.112, -0.02, 0), knR = joint(legR, 0, -THIGH, 0), ftR = joint(knR, 0, -SHIN, 0);
-  // The gun sits in the right hand. gunMount turns the hand's "down the forearm" axis into the gun's forward axis,
+  // The gun sits in the right hand (it is moved to the left one when p.hand says so). gunMount turns the hand's "down the forearm" axis into the gun's forward axis,
   // so the barrel points along -Z when the arm chain adds up to a quarter turn; gunSpin is the trigger-guard pivot.
   const gunMount = joint(haR, 0, -0.055, -0.01); gunMount.rotation.x = -HALF_PI;
   const SPIN_PIVOT = { y: 0.045, z: -0.045 };
@@ -165,7 +180,7 @@ export function createCharacter() {
   mesh(boxG(0.37, 0.18, 0.23), mTrousers, hips, 0, 0, 0);
   mesh(boxG(0.39, 0.06, 0.25), mLeather, hips, 0, 0.075, 0);
   mesh(boxG(0.08, 0.075, 0.03), mBrass, hips, 0, 0.075, -0.13);
-  mesh(boxG(0.075, 0.22, 0.14), mLeather, hips, 0.225, -0.08, 0.01, 0.12, 0, 0.06);
+  const holster = mesh(boxG(0.075, 0.22, 0.14), mLeather, hips, 0.225, -0.08, 0.01, 0.12, 0, 0.06);
   // torso (a tapered block, wide at the shoulders) under the poncho
   const torso = mesh(cylG(0.3, 0.245, 0.46, 4), mShirt, chest, 0, 0.23, 0, 0, PI / 4, 0); torso.scale.set(1, 1, 0.62);
   mesh(cached('poncho', () => ponchoGeo([[0, 1], [1, 2]], 1)), mPoncho, chest, 0, 0.485, 0);
@@ -219,7 +234,8 @@ export function createCharacter() {
 
   // ---- animation state (everything else is recomputed each frame)
   const st = { init: false, lf: 0, lr: 0, pitch: 0, phase: seed, dash: 0, dashF: 1, dashR: 0, emoteT: 0, wasEmote: false, wasAlive: true,
-    hatOff: false, lastX: 0, lastZ: 0, flash: 0, fade: 1 };
+    hatOff: false, lastX: 0, lastZ: 0, flash: 0, fade: 1,
+    hand: 1, gunSide: 1 };   // hand: -1..1, eased towards p.hand; gunSide: which hand the gun is parented to
   const hatStart = new THREE.Vector3(), hatEnd = new THREE.Vector3();
 
   function putHatOn() {
@@ -255,12 +271,20 @@ export function createCharacter() {
     const jumped = Math.hypot(px - st.lastX, pz - st.lastZ) > TUNE.TELEPORT_DIST;
     st.lastX = px; st.lastZ = pz;
     const revived = alive && !st.wasAlive, emoteEnded = !emoting && st.wasEmote;
+    const wantHand = p.hand === -1 ? -1 : 1;
     if (!st.init || jumped || revived || emoteEnded) { // reset: snap everything, no leftovers from the last round
-      st.init = true; st.lf = tf; st.lr = tr; st.pitch = tp; st.dash = p.dashT > 0 ? 1 : 0; st.emoteT = 0;
+      st.init = true; st.lf = tf; st.lr = tr; st.pitch = tp; st.dash = p.dashT > 0 ? 1 : 0; st.emoteT = 0; st.hand = wantHand;
     } else {
+      if (alive && st.hand !== wantHand) { const dh = 2 * dt / TUNE.HAND_SWAP_TIME; st.hand = wantHand > st.hand ? Math.min(wantHand, st.hand + dh) : Math.max(wantHand, st.hand - dh); }
       st.lf = damp(st.lf, tf, TUNE.VEL_SMOOTH, dt); st.lr = damp(st.lr, tr, TUNE.VEL_SMOOTH, dt);
       st.pitch = damp(st.pitch, tp, TUNE.PITCH_SMOOTH, dt);
     }
+    // H runs from 1 (right-handed) to -1 (left-handed); everything one-sided in the pose is scaled or mirrored by it
+    const H = st.hand, gs = H >= 0 ? 1 : -1, kH = (1 + H) / 2;
+    if (gs !== st.gunSide) { st.gunSide = gs; (gs > 0 ? haR : haL).add(gunMount); holster.position.x = 0.225 * gs; holster.rotation.z = 0.06 * gs; }
+    const shG = gs > 0 ? shR : shL, elG = gs > 0 ? elR : elL, haG = gs > 0 ? haR : haL, shF = gs > 0 ? shL : shR, haF = gs > 0 ? haL : haR;
+    // the standing stance has the gun-side foot back
+    const sLx = lerp(REST.legRx, REST.legLx, kH), sRx = lerp(REST.legLx, REST.legRx, kH), sKL = lerp(REST.knRx, REST.knLx, kH), sKR = lerp(REST.knLx, REST.knRx, kH);
     if (alive && st.hatOff) putHatOn();
     if (emoting) st.emoteT = st.wasEmote ? st.emoteT + dt : 0;
     st.wasEmote = emoting; st.wasAlive = alive;
@@ -337,10 +361,10 @@ export function createCharacter() {
     const ang = Math.min(Math.asin(Math.min(0.8, strideEff * stance / 2 / LEG)), lerp(TUNE.SIDE_SWING_MAX, 0.9, hf * hf)) * gaitW;
     const lift = TUNE.KNEE_LIFT * (0.35 + 0.65 * amt) * (0.45 + 0.55 * Math.abs(hf)) * gaitW;
     const spread = 0.09 * Math.abs(hr) * gaitW;                       // side-steps: feet apart so the legs never scissor
-    let aLx = REST.legLx * stand + gL.s * ang * hf, aLz = REST.legLz * (stand + 0.5 * walk) - spread + gL.s * ang * hr;
-    let aRx = REST.legRx * stand + gR.s * ang * hf, aRz = REST.legRz * (stand + 0.5 * walk) + spread + gR.s * ang * hr;
-    let kL = REST.knLx * stand - (0.1 + 0.28 * gL.mid) * gaitW - lift * gL.lift;
-    let kR = REST.knRx * stand - (0.1 + 0.28 * gR.mid) * gaitW - lift * gR.lift;
+    let aLx = sLx * stand + gL.s * ang * hf, aLz = REST.legLz * (stand + 0.5 * walk) - spread + gL.s * ang * hr;
+    let aRx = sRx * stand + gR.s * ang * hf, aRz = REST.legRz * (stand + 0.5 * walk) + spread + gR.s * ang * hr;
+    let kL = sKL * stand - (0.1 + 0.28 * gL.mid) * gaitW - lift * gL.lift;
+    let kR = sKR * stand - (0.1 + 0.28 * gR.mid) * gaitW - lift * gR.lift;
     // the hip flexes extra while the knee is lifted, so the foot is thrown forwards and lands with a straighter knee
     aLx += 0.45 * lift * gL.lift * Math.max(0, hf); aRx += 0.45 * lift * gR.lift * Math.max(0, hf);
 
@@ -372,16 +396,16 @@ export function createCharacter() {
     // leg to the touch-down height of the leading one, so the leading foot arrives instead of sliding along the ground.
     const trail = gL.a >= stance && gL.a < 0.5 ? -1 : gR.a >= stance && gR.a < 0.5 ? 1 : 0;
     if (trail !== 0 && gaitW > 0) {
-      const fp = ((trail < 0 ? gL.a : gR.a) - stance) / (0.5 - stance), kk = (trail < 0 ? REST.knLx : REST.knRx) * stand - 0.1 * gaitW;
-      const kk2 = (trail < 0 ? REST.knRx : REST.knLx) * stand - 0.1 * gaitW, zw = stand + 0.5 * walk;
-      const toR = legReach((trail < 0 ? REST.legLx : REST.legRx) * stand - ang * hf, kk) * Math.cos((trail < 0 ? REST.legLz : REST.legRz) * zw + trail * spread - ang * hr);
-      const tdR = legReach((trail < 0 ? REST.legRx : REST.legLx) * stand + ang * hf, kk2) * Math.cos((trail < 0 ? REST.legRz : REST.legLz) * zw - trail * spread + ang * hr);
+      const fp = ((trail < 0 ? gL.a : gR.a) - stance) / (0.5 - stance), kk = (trail < 0 ? sKL : sKR) * stand - 0.1 * gaitW;
+      const kk2 = (trail < 0 ? sKR : sKL) * stand - 0.1 * gaitW, zw = stand + 0.5 * walk;
+      const toR = legReach((trail < 0 ? sLx : sRx) * stand - ang * hf, kk) * Math.cos((trail < 0 ? REST.legLz : REST.legRz) * zw + trail * spread - ang * hr);
+      const tdR = legReach((trail < 0 ? sRx : sLx) * stand + ang * hf, kk2) * Math.cos((trail < 0 ? REST.legRz : REST.legLz) * zw - trail * spread + ang * hr);
       reach = lerp(reach, Math.max(reach, lerp(toR + heel, tdR, fp)), gaitW);
     }
     let hipY = alive ? Math.min(HIP_Y, reach) : lerp(Math.min(HIP_Y, reach), HIP_Y, dRest);
     hipY += -TUNE.BOB * walk * (0.5 + 0.5 * Math.cos(2 * ph)) - TUNE.DASH_DROP * dW * 0.4 - 0.05 * flinch;
-    hips.position.set((sway * 0.014 * stand + 0.02 * eW) * live, hipY, 0.03 * kickSlow + 0.07 * flinch);
-    hips.rotation.set(0, hipYaw + sL * 0.09 * walk * hf, (sway * 0.018 * stand + sL * 0.035 * walk + 0.05 * eW) * live);
+    hips.position.set((sway * 0.014 * stand + 0.02 * eW * H) * live, hipY, 0.03 * kickSlow + 0.07 * flinch);
+    hips.rotation.set(0, hipYaw + sL * 0.09 * walk * hf, (sway * 0.018 * stand + sL * 0.035 * walk + 0.05 * eW * H) * live);
 
     // whole body: lean into travel a little, lunge on dash, topple backwards on death
     let bodyX = (-0.05 * walk * nf - 0.12 * dW * df) * live, bodyZ = (-0.04 * walk * nr - 0.14 * dW * dr) * live, bodyY = 0, bodyH = 0;
@@ -395,8 +419,8 @@ export function createCharacter() {
     const aim = st.pitch * live;
     let chX = 0.012 * breath * stand + TUNE.PITCH_CHEST * aim - 0.07 * walk * nf - TUNE.DASH_LEAN * dW * df
       + TUNE.RECOIL_TORSO * kickSlow + TUNE.HIT_LEAN * flinch + 0.07 * eUp * eW;
-    let chY = -hipYaw - sL * 0.1 * walk * hf - TUNE.RECOIL_TWIST * kickSlow + TUNE.HIT_TWIST * flinch + 0.12 * eW;
-    let chZ = 0.04 * walk * nr - 0.3 * dW * dr - 0.02 * sway * stand - 0.04 * eW;
+    let chY = -hipYaw - sL * 0.1 * walk * hf - TUNE.RECOIL_TWIST * kickSlow * H + TUNE.HIT_TWIST * flinch + 0.12 * eW * H;
+    let chZ = 0.04 * walk * nr - 0.3 * dW * dr - 0.02 * sway * stand - 0.04 * eW * H;
     if (!alive) { chX = chX * live + 0.25 * dCrumple - 0.04 * dRest; chY = chY * live; chZ = chZ * live; }
     chest.rotation.set(chX, chY, chZ);
     chest.position.y = 0.08 + 0.004 * breath * stand;
@@ -404,13 +428,14 @@ export function createCharacter() {
     // head: follows the aim, stays level against the torso's leans, snaps back on recoil and hits
     let hdX = TUNE.PITCH_HEAD * aim + 0.05 * walk * nf + 0.6 * TUNE.DASH_LEAN * dW * df - 0.5 * TUNE.RECOIL_TORSO * kickSlow
       + 0.3 * flinch - 0.3 * eNod * eW + 0.06 * eW;
-    let hdY = -0.5 * (chY + hipYaw) - 0.18 * eTip * eW, hdZ = -0.5 * chZ;
+    let hdY = -0.5 * (chY + hipYaw) - 0.18 * eTip * eW * H, hdZ = -0.5 * chZ;
     if (!alive) { hdX = hdX * live - 0.35 * dCrumple + 0.18 * dRest; hdY = hdY * live + 0.35 * dRest; hdZ *= live; }
     head.rotation.set(hdX, hdY, hdZ);
 
-    // free (left) arm: swings against the left leg; tips the hat in the emote; flung out when dead
-    let lX = REST.shLx + (-sL * TUNE.ARM_SWING * hf * walk) - 0.9 * dW * df + 0.5 * flinch + 0.1 * kickSlow;
-    let lZ = REST.shLz - 0.12 * walk - 0.35 * dW - 0.35 * flinch, lE = REST.elLx + 0.55 * walk + 0.35 * Math.max(0, -sL) * walk + 0.5 * dW + 0.7 * flinch;
+    // free arm (written for a left arm): swings against the leg on its own side; tips the hat in the emote; flung out when dead
+    const sF = sL * gs;
+    let lX = REST.shLx + (-sF * TUNE.ARM_SWING * hf * walk) - 0.9 * dW * df + 0.5 * flinch + 0.1 * kickSlow;
+    let lZ = REST.shLz - 0.12 * walk - 0.35 * dW - 0.35 * flinch, lE = REST.elLx + 0.55 * walk + 0.35 * Math.max(0, -sF) * walk + 0.5 * dW + 0.7 * flinch;
     let lY = 0;
     if (eW > 0) {
       const t = eTip * eW;
@@ -418,9 +443,9 @@ export function createCharacter() {
       lZ = lerp(lZ, -0.3, (1 - eTip) * eW * 0.6); lE = lerp(lE, 0.5, (1 - eTip) * eW * 0.6); // thumb-in-belt slouch otherwise
     }
     if (!alive) { lX = lX * live + 0.5 * dCrumple + 0.03 * dRest; lZ = lZ * live - 0.8 * dRest - 0.5 * dCrumple; lE = lE * live + 0.15 * dRest; }
-    shL.rotation.set(lX, lY, lZ); elL.rotation.x = lE; haL.rotation.x = 0.1 * eTip * eW;
+    _aFree.x = lX; _aFree.y = -lY; _aFree.z = -lZ; _aFree.e = lE;
 
-    // gun (right) arm: held steady at the hip; shares the aim pitch; absorbs recoil; spins and lifts in the emote
+    // gun arm (written for a right arm): held steady at the hip; shares the aim pitch; absorbs recoil; spins and lifts in the emote
     let rX = REST.shRx + TUNE.PITCH_SHOULDER * aim + 0.035 * Math.cos(2 * ph) * walk - TUNE.RECOIL_SHOULDER * kick - 0.12 * kickSlow - 0.25 * flinch + 0.25 * dW * df;
     let rZ = REST.shRz + 0.04 * walk + 0.1 * kick + 0.25 * flinch, rE = REST.elRx + 0.04 * sL * walk + TUNE.RECOIL_ELBOW * kick - 0.3 * flinch;
     if (aim < 0) rE += 0.25 * aim; // looking down: straighten the elbow so the gun clears the thigh
@@ -428,16 +453,21 @@ export function createCharacter() {
       rX = lerp(rX, lerp(0.1, 0.05, eUp), eW); rZ = lerp(rZ, lerp(0.25, 0.3, eUp), eW); rE = lerp(rE, lerp(1.95, 2.25, eUp), eW);
     }
     if (!alive) { rX = rX * live - 0.5 * dCrumple - 0.04 * dRest; rZ = rZ * live + 1.05 * dRest + 0.4 * dCrumple; rE = rE * live + 0.12 * dRest; }
-    shR.rotation.set(rX, REST.shRy * live, rZ); elR.rotation.x = rE;
-    shR.position.z = TUNE.RECOIL_BACK * kick; shR.position.y = 0.4 + 0.02 * kick + 0.003 * breath * stand;
-    shL.position.y = 0.4 + 0.003 * breath * stand;
+    _aGun.x = rX; _aGun.y = REST.shRy * live; _aGun.z = rZ; _aGun.e = rE;
+
+    // hand each pose to the arm that has that job (mid hand-over, both arms are part-way to the pass pose)
+    let o = armPose(kH, _aOut); shR.rotation.set(o.x, o.y, o.z); elR.rotation.x = o.e;
+    o = armPose(1 - kH, _aOut); shL.rotation.set(o.x, -o.y, -o.z); elL.rotation.x = o.e;
+    shG.position.z = TUNE.RECOIL_BACK * kick; shG.position.y = 0.4 + 0.02 * kick + 0.003 * breath * stand;
+    shF.position.z = 0; shF.position.y = 0.4 + 0.003 * breath * stand;
+    haF.rotation.set(0.1 * eTip * eW, 0, 0);
     // The wrist makes up the difference so the barrel points exactly where the player is looking (plus muzzle
     // flip): hand = inverse(everything above it) * wanted orientation in the character's frame.
     const gunPitch = lerp(st.pitch, lerp(0.3, 1.32, eUp), eW) + TUNE.RECOIL_GUN * kick + 0.5 * flinch;
-    _e.set(HALF_PI + gunPitch, 0.1 * kick - 0.35 * eW * (1 - eUp), 0.12 * kick, 'YXZ'); _qWant.setFromEuler(_e);
-    _q.copy(body.quaternion).multiply(hips.quaternion).multiply(chest.quaternion).multiply(shR.quaternion).multiply(elR.quaternion).invert();
-    haR.quaternion.copy(_q.multiply(_qWant));
-    if (!alive) haR.quaternion.slerp(_qDead, dRest);
+    _e.set(HALF_PI + gunPitch, (0.1 * kick - 0.35 * eW * (1 - eUp)) * gs, 0.12 * kick * gs, 'YXZ'); _qWant.setFromEuler(_e);
+    _q.copy(body.quaternion).multiply(hips.quaternion).multiply(chest.quaternion).multiply(shG.quaternion).multiply(elG.quaternion).invert();
+    haG.quaternion.copy(_q.multiply(_qWant));
+    if (!alive) haG.quaternion.slerp(gs > 0 ? _qDead : _qDeadL, dRest);
     gunSpin.rotation.x = eW > 0 ? eSpin : 0;
 
     // hat: tilts with the tip; tumbles off on death and comes to rest beside the body
@@ -453,7 +483,7 @@ export function createCharacter() {
   }
 
   // start in the rest pose so the character is valid before the first update
-  update(0, 0, { pos: _v.set(0, 0, 0), yaw: 0, pitch: 0, speed: 0, moveX: 0, moveZ: 0, alive: true, dashT: 0, shotAt: -99, hitAt: -99, diedAt: -99, emote: false });
+  update(0, 0, { pos: _v.set(0, 0, 0), yaw: 0, pitch: 0, speed: 0, moveX: 0, moveZ: 0, alive: true, dashT: 0, shotAt: -99, hitAt: -99, diedAt: -99, emote: false, hand: 1 });
   st.init = false;
 
   return {
@@ -471,6 +501,6 @@ export function createCharacter() {
     getHead(out) { return headPoint.getWorldPosition(out); },
     getChest(out) { return chestPoint.getWorldPosition(out); },
     // for tests only
-    _debug: { st, muzzle, gunBase, joints: { body, hips, chest, head, hat, shL, elL, haL, shR, elR, haR, legL, knL, ftL, legR, knR, ftR, gunSpin }, mats },
+    _debug: { st, muzzle, gunBase, holster, joints: { body, hips, chest, head, hat, shL, elL, haL, shR, elR, haR, legL, knL, ftL, legR, knR, ftR, gunSpin }, mats },
   };
 }

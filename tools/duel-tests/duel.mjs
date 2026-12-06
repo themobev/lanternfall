@@ -52,6 +52,21 @@ for (let attempt = 0; attempt < 5 && !(walk && walk.gap < 120); attempt++) {
 check('a walking opponent moves smoothly on the other screen (no big jumps, walk speed reported)', walk.moved > 1 && walk.maxJump < 1.5 && walk.maxSpeed > 1, walk);
 await sleep(400);
 check('the opponent comes to rest when they stop', await b.evaluate(() => __duel.game.foe.speed === 0));
+
+// ---- the gun hand follows the shoulder and is shown to the opponent ----
+const side = (pg, who) => pg.evaluate((w) => { const g = __duel.game, p = g[w], m = p.muzzle; // metres to the right of the body's axis
+  return { hand: p.hand, right: +(((m.x - p.pos.x) * Math.cos(p.yaw) - (m.z - p.pos.z) * Math.sin(p.yaw))).toFixed(2) }; }, who);
+await a.evaluate(() => { __duel.game.controller.input.swap = true; });
+await until(b, () => __duel.game.foe.hand === -1, null, 5000); await sleep(500);
+let hA = await side(a, 'me'), hB = await side(b, 'foe');
+check('swapping shoulder moves the revolver to the left hand, on both screens', hA.hand === -1 && hA.right < -0.15 && hB.hand === -1 && hB.right < -0.15, [hA, hB]);
+// a peer running the version from before this field: its state messages carry no hand, and it is drawn right-handed
+await a.evaluate(() => { const l = __duel.game.match.link, send = l.send.bind(l); window.__oldSend = send; l.send = (o) => { if (o && o.k === 's') { o = { ...o }; delete o.hd; } return send(o); }; });
+check('a state message without the hand field is read as right-handed', await until(b, () => __duel.game.foe.hand === 1, null, 5000));
+await a.evaluate(() => { __duel.game.match.link.send = window.__oldSend; __duel.game.controller.input.swap = true; });
+await until(b, () => __duel.game.foe.hand === 1, null, 5000); await sleep(500);
+hA = await side(a, 'me'); hB = await side(b, 'foe');
+check('swapping back returns it to the right hand, on both screens', hA.hand === 1 && hA.right > 0.15 && hB.hand === 1 && hB.right > 0.15, [hA, hB]);
 const turn = await (async () => {
   await a.evaluate(() => { __duel.game.me.yaw = Math.PI - 0.1; });
   await until(b, () => Math.abs(Math.abs(__duel.game.foe.yaw) - (Math.PI - 0.1)) < 0.02, null, 5000); // B shows the first turn finished
