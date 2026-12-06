@@ -102,6 +102,7 @@ function newGame(){
     wp:[{id:h.w,lv:1,t:0,ang:0}],pas:{},kills:0,gold:0,pending:0,rerolls:3,
     dread:META.dread|0,lm:placeLandmarks(),met:{mud:1},freeze:0,spawnAcc:0,nextElite:40,nextBoss:180,nextSwarm:75,nextTier:240,bosses:0,shake:0,dealt:{},grid:new Map(),saveT:0,gemCount:0};
   recalc();G.p.hp=G.p.mhp;
+  if(window.LFC)LFC.newGame();
 }
 function placeLandmarks(){
   const lm=[],kinds=['peddler','peddler','smith','herbal','collector',['peddler','smith','herbal'][R()*3|0],'well','well','well'];
@@ -126,6 +127,7 @@ function recalc(){
   p.xpMul=(1+.11*lv('wisdom'))*Math.pow(1.07,p.dread);
   p.goldMul=(1+.15*lv('greed'))*Math.pow(1.15,p.dread);
   p.amount=lv('volley');
+  if(window.LFC)LFC.recalc(p);
 }
 const need=l=>Math.max(1,Math.floor((5+l*4+Math.pow(l,1.9)*.5)*.85));
 const viewR=()=>Math.hypot(W,H)/2;
@@ -146,6 +148,7 @@ function puff(x,y,col,n){if(FAST)return;n=Math.round(n*META.fx);for(let i=0;i<n&
 function hurt(e,dmg,src,kb){
   if(e.dead)return;const p=G.p;let d=dmg*p.might*p.rot,ci=0;
   if(R()<p.crit){d*=p.critMul;ci=1;}
+  if(window.LFC)d=LFC.hurt(e,d,ci,src);
   d=Math.max(1,Math.round(d));e.hp-=d;e.flash=.1;G.dealt[src]=(G.dealt[src]||0)+d;
   {const n=e.dn;if(n&&!n.dead&&G.t-n.t0<.45){n.v+=d;n.s=fmt(n.v);if(ci)n.ci=1;n.life=.6;n.y=e.y-e.r-6;}else e.dn=num(e.x,e.y-e.r-6,d,ci);}
   if(kb&&!e.boss){const dx=e.x-p.x,dy=e.y-p.y,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*kb;e.ky+=dy/l*kb;}
@@ -154,10 +157,11 @@ function hurt(e,dmg,src,kb){
 function drop(k,x,y,v){x=clamp(x,-B+8,B-8);y=clamp(y,-B+8,B-8);G.pk.push({k:k,x:x,y:y,v:v||0,pull:false,dead:false});}
 function kill(e){
   e.dead=true;G.kills++;sfx('kill');puff(e.x,e.y,'#d4e3cf',e.elite||e.boss?14:4);
+  if(window.LFC)LFC.onKill(e);
   if(G.gemCount>260){for(let i=0;i<8;i++){const g=G.pk[R()*G.pk.length|0];if(g&&g.k==='gem'&&!g.dead){g.v+=e.xp;break;}}}
   else{drop('gem',e.x,e.y,e.xp);G.gemCount++;}
   if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('boom');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
-    const l={k:'merchant',kind:'broker',x:clamp(e.x,-B+20,B-20),y:clamp(e.y,-B+20,B-20),stock:null,restock:0,away:true,seen:true};G.lm.push(l);toast('A Bone Broker sets up where the Maw fell');return;}
+    const l={k:'merchant',kind:'broker',x:clamp(e.x,-B+20,B-20),y:clamp(e.y,-B+20,B-20),stock:null,restock:0,away:true,seen:true};G.lm.push(l);toast('A Bone Broker sets up where it fell');return;}
   if(e.elite){const ev=2*(1+.25*G.t/60);for(let i=0;i<5;i++)drop('coin',e.x+rnd(-10,10),e.y+rnd(-10,10),ev);G.fx.push({k:'ring',x:e.x,y:e.y,r:30,life:.3,max:.3,col:'#f4b740'});return;}
   const r=R();
   if(r<.05)drop('coin',e.x+4,e.y,1);
@@ -166,7 +170,7 @@ function kill(e){
   else if(r<.0605)drop('bomb',e.x,e.y);
 }
 function hitPlayer(d){
-  const p=G.p;if(p.inv>0)return;d=Math.max(1,Math.round(d*p.armor));if(window.__god)d=0;p.hp-=d;p.inv=.5;G.shake=.2;sfx('hurt');num(p.x,p.y-14,d,2);
+  const p=G.p;if(p.inv>0)return;d=Math.max(1,Math.round(d*p.armor));if(window.__god)d=0;if(window.LFC)d=LFC.hit(d);p.hp-=d;p.inv=.5;G.shake=.2;sfx('hurt');num(p.x,p.y-14,d,2);
   if(p.hp<=0){p.hp=0;gameOver();}
 }
 
@@ -191,7 +195,7 @@ function spawner(dt){
   if(G.t>=G.nextElite){G.nextElite+=Math.max(15,40-m);const[x,y]=ringPos();mkEnemy(pickType(),x,y,{elite:true});}
   if(G.t>=G.nextSwarm){G.nextSwarm+=75;const n=Math.min(44,16+2*m|0),a0=R()*TAU,r=viewR()+16,t=m>3&&R()<.5?'gnat':'mud';
     for(let i=0;i<n;i++)mkEnemy(m<1.5?'mud':t,G.p.x+Math.cos(a0+i/n*TAU)*r,G.p.y+Math.sin(a0+i/n*TAU)*r);toast('A swarm closes in');}
-  if(G.t>=G.nextBoss){G.nextBoss+=180;for(let i=0;i<=(m/9|0);i++){const[x,y]=ringPos();mkEnemy('maw',x,y,{boss:true});}G.bosses++;toast('The Bog Maw rises');sfx('boss');}
+  if(G.t>=G.nextBoss){G.nextBoss+=180;if(window.LFC&&LFC.boss())return;for(let i=0;i<=(m/9|0);i++){const[x,y]=ringPos();mkEnemy('maw',x,y,{boss:true});}G.bosses++;toast('The Bog Maw rises');sfx('boss');}
 }
 
 /* ---------- weapons ---------- */
@@ -252,6 +256,7 @@ function enemies(dt){
     let dx=p.x-e.x,dy=p.y-e.y;const dist=Math.hypot(dx,dy)||1;dx/=dist;dy/=dist;const ux=dx,uy=dy,T=e.type;
     if(dist>far&&!e.boss){const[x,y]=ringPos();e.x=x;e.y=y;e.st=0;e.air=0;continue;}
     let sp=e.spd;
+    if(e.cai)sp=LFC.ai(e,dt,dist,ux,uy,dmgMul);else
     if(T==='gnat'){const s=Math.sin(G.t*5+e.ph)*.8;dx+=-uy*s;dy+=ux*s;}
     else if(T==='wisp'){e.tm-=dt;if(dist<95){sp=dist<60?-sp*.6:0;if(e.tm<=0){e.tm=2.6;G.eb.push({x:e.x,y:e.y,vx:ux*55,vy:uy*55,r:3,dmg:e.dmg*dmgMul,life:5,dead:false});}}}
     else if(T==='skit'){e.tm-=dt;
@@ -329,6 +334,7 @@ function update(dt){
   if(G.t>=G.nextTier){G.nextTier+=240;toast('The marsh grows darker');}spawner(dt);gridBuild();enemies(dt);
   if(state!=='play')return;
   weapons(dt);projectiles(dt);pickups(dt);landmarks();if(state!=='play')return;
+  if(window.LFC){LFC.update(dt);if(state!=='play')return;}
   for(const f of G.fx){f.life-=dt;if(f.life<=0)f.dead=true;}
   for(const q of G.pt){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=120*dt;q.life-=dt;if(q.life<=0)q.dead=true;}
   for(const n of G.dn){n.y-=22*dt;n.life-=dt;if(n.life<=0)n.dead=true;}
@@ -344,6 +350,7 @@ function dash(dx,dy){
   if(dx===undefined||!(Math.hypot(dx,dy)>1)){dx=(keys.r?1:0)-(keys.l?1:0)+joy.x;dy=(keys.d?1:0)-(keys.u?1:0)+joy.y;if(Math.hypot(dx,dy)<.05){dx=Math.cos(p.face);dy=Math.sin(p.face);}}
   const l=Math.hypot(dx,dy)||1;p.ddx=dx/l;p.ddy=dy/l;p.dashT=.16;p.dashMax=p.dashCd=2;if(dx<-.1)p.left=true;else if(dx>.1)p.left=false;
   p.inv=Math.max(p.inv,.3);sfx('pick');puff(p.x,p.y+3,'#fff3c4',6);
+  if(window.LFC)LFC.dash(p);
 }
 
 /* ---------- draw ---------- */
@@ -413,6 +420,7 @@ function draw(){
         ctx.fill();}ctx.globalAlpha=1;}
   }
   for(const q of G.pt){ctx.fillStyle=q.col;const z=q.life>.15?2:1;ctx.fillRect(q.x|0,q.y|0,z,z);}
+  if(window.LFC)LFC.draw(cx,cy);
   ctx.restore();
   // lantern light
   ctx.drawImage(lightCv,0,0);
@@ -433,6 +441,7 @@ function minimap(){
   ctx.fillStyle='rgba(226,85,62,.55)';for(let i=0;i<G.en.length;i+=2){const e=G.en[i];if(Math.abs(e.x)<B&&Math.abs(e.y)<B)ctx.fillRect(mx(e.x),my(e.y),1,1);}
   for(const l of G.lm){if(!l.seen)continue;ctx.fillStyle=l.k==='well'?(G.t>=l.ready?'#63d6c1':'#44544e'):l.kind==='broker'?'#ff5a7a':'#f4b740';ctx.fillRect(mx(l.x)-1,my(l.y)-1,2,2);}
   for(const e of G.en)if(e.boss){ctx.fillStyle='#ff3a2a';ctx.fillRect(mx(e.x)-1,my(e.y)-1,3,3);}
+  if(window.LFC)LFC.minimap(mx,my);
   ctx.fillStyle='#ffffff';ctx.fillRect(mx(p.x)-1,my(p.y)-1,2,2);
 }
 function landmarks(){
@@ -452,7 +461,7 @@ function drawHud(){
   setT('hdread',p.dread?'DREAD '+p.dread:'');
   let bh=0,bm=0,bn=0;for(const e of G.en)if(e.boss&&!e.dead){bh+=e.hp;bm+=e.mhp;bn++;}
   const bs=bn&&state!=='over'?Math.round(clamp(bh/bm,0,1)*200)/2+'%':'';if(hud.boss!==bs){hud.boss=bs;$('bossbar').classList.toggle('hidden',!bs);if(bs)$('bossfill').style.width=bs;}
-  if(bn)setT('bossname',bn>1?'The Bog Maws ('+bn+')':'The Bog Maw');
+  if(bn)setT('bossname',window.LFC?LFC.bossName(bn):bn>1?'The Bog Maws ('+bn+')':'The Bog Maw');
 }
 function chip(icon,n){const d=document.createElement('div');d.className='chip';const i=document.createElement('img');i.className='px';i.src=url(icon);i.alt='';const s=document.createElement('span');s.textContent=n;d.append(i,s);return d;}
 function buildHud(){const b=$('build');b.textContent='';for(const w of G.wp)b.append(chip(WEAPONS[w.id].icon,w.lv));for(const k in G.pas)b.append(chip(PASSIVES[k].icon,G.pas[k]));}
@@ -559,12 +568,14 @@ function buildList(el){
   el.textContent='';const row=(n,l,v)=>{const a=document.createElement('span'),b=document.createElement('b'),c=document.createElement('i');a.textContent=n;b.textContent='Lv '+l;c.textContent=v;el.append(a,b,c);};
   for(const w of G.wp){const d=WEAPONS[w.id];row(d.name,w.lv,d.info(d.st(w.lv)));}
   for(const k in G.pas)row(PASSIVES[k].name,G.pas[k],PASSIVES[k].val(G.pas[k]));
+  if(window.LFC)LFC.buildList(el);
 }
 function syncSet(){const f=Math.round(META.fx*100),v=Math.round(META.vol*100);$('fxrange').value=f;$('fxout').textContent=f+'%';$('volrange').value=v;$('volout').textContent=v+'%';}
 function pause(){if(state!=='play')return;state='pause';syncSet();buildList($('pblist'));dealtList($('pbuild'));$('pause').classList.remove('hidden');}
 function resume(){if(state!=='pause')return;$('pause').classList.add('hidden');state='play';lastT=0;}
 function gameOver(){
   if(state==='over')return;state='over';save();
+  if(window.LFC)LFC.over();
   const t=G.t|0,b=META.best,isBest=!b||t>b.time;if(isBest)META.best={time:t,kills:G.kills,level:G.p.lv};save();
   if(FAST)return;
   $('oversub').textContent=(isBest?'A new best. ':'')+HEROES[G.hero].name+' held the marsh back for '+(t/60|0)+' min '+(t%60)+' s.';
