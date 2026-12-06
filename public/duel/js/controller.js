@@ -37,6 +37,7 @@ export const TUNE = {
   SENS: 0.0022,          // radians per pixel of mouse movement at sensitivity 1
   PITCH_MAX: 1.3,        // how far up / down you can look (radians)
   MOUSE_SPIKE: 600,      // ignore single mouse events larger than this many pixels (browser pointer-lock glitches)
+  LOCK_RETRY_MS: 1300,   // a refused mouse capture is tried once more after this long (see lock())
 
   // ---- movement ----
   ACCEL: 70,             // m/s^2 towards the wanted velocity while a direction is held (0 to walk speed in ~0.07 s)
@@ -107,20 +108,30 @@ export function createController(game) {
   // acceleration) where the browser supports it, the ordinary kind otherwise. Browsers only grant this from a
   // click or key press; when they refuse, nothing happens and the HUD keeps its "click to play" card up.
   const canLock = typeof canvas.requestPointerLock === 'function';
-  function lock() {
+  let lockRetry = 0;
+  function lock(isRetry) {
     if (!canLock || document.pointerLockElement === canvas) return;
     const plain = () => { try { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (err) { /* refused */ } };
+    // Chrome refuses to capture the mouse again for about a second after Esc released it. A click on "Resume"
+    // inside that second would do nothing, so try once more shortly after (the click still counts by then).
+    const again = () => {
+      if (isRetry) return;
+      clearTimeout(lockRetry);
+      lockRetry = setTimeout(() => { if (game.inMatch && !input.locked && document.hasFocus() && running()) lock(true); }, TUNE.LOCK_RETRY_MS);
+    };
     try {
       const p = canvas.requestPointerLock({ unadjustedMovement: true });
-      if (p && p.catch) p.catch((err) => { if (err && err.name === 'NotSupportedError') plain(); });
+      if (p && p.catch) p.catch((err) => { if (err && err.name === 'NotSupportedError') plain(); else again(); });
     } catch (err) { plain(); }
   }
-  canvas.addEventListener('click', () => { if (game.inMatch && !input.locked) lock(); });
+  // a round is on (not the lobby, not the result screen, where the mouse is needed for the buttons)
+  const running = () => !game.match || (game.match.phase !== 'over' && game.match.phase !== 'idle');
+  canvas.addEventListener('click', () => { if (game.inMatch && !input.locked && running()) lock(); });
   document.addEventListener('pointerlockchange', () => {
     input.locked = document.pointerLockElement === canvas;
     if (!input.locked) release(); // menu up (Esc) or focus gone: nothing stays held
     else { // a button that was clicked to get here must not keep the keyboard (Space / Enter would press it again)
-      const a = document.activeElement; if (a && a !== document.body && a.blur && !typing({ target: a })) a.blur();
+      const a = document.activeElement; if (a && a !== document.body && a.blur && a.id !== 'talk-in') a.blur();
     }
   });
   document.addEventListener('mousemove', (e) => {

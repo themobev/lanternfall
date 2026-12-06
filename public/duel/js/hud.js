@@ -15,6 +15,7 @@ export const TUNE = {
   HURT_MS: 140,            // red edge at full strength this long, then it fades (CSS)
   CHAT_LINE_MS: 7000,
   CHAT_LINES: 4,
+  UI_MIN: 0.75, UI_MAX: 2, // limits of the on-screen scale (1 = designed size, at 1280 x 720)
   PROTECT_NOTE: 'hits count in a moment',  // shown under the go word while spawn protection lasts ('' for nothing)
   CUE_EVERY: 0.07,         // seconds between "would my shot be blocked" checks
   CUE_ON_SAMPLES: 2,       // checks in a row that must agree before the cue appears ...
@@ -29,6 +30,10 @@ export function createHud(game) {
   const pause = $('pause'), result = $('result'), talkIn = $('talk-in'), talkLines = $('talk-lines'), blocked = $('blocked');
   const CIRC = 2 * Math.PI * 17;
   ringFill.style.strokeDasharray = CIRC.toFixed(2);
+
+  // Scale of everything on screen (see style.css): 1 at 1280 x 720, following the smaller of width and height.
+  const fit = () => { const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720); document.documentElement.style.setProperty('--ui', Math.max(TUNE.UI_MIN, Math.min(TUNE.UI_MAX, s || 1)).toFixed(3)); };
+  window.addEventListener('resize', fit); fit();
 
   // Only touch the page when a value actually changes.
   const seen = {};
@@ -101,7 +106,10 @@ export function createHud(game) {
   let cueOn = false, cueLast = false, cueRun = 0, cueT = 0;
   function update(dt = 0.016) {
     const on = game.inMatch;
-    put('on', on, (v) => { root.classList.toggle('hidden', !v); document.body.classList.toggle('playing', v); if (!v) { document.body.classList.remove('noaim'); seen.noaim = false; } if (!v) { closeChat(); talkLines.textContent = ''; } hadMouse = false; });
+    put('on', on, (v) => { root.classList.toggle('hidden', !v); document.body.classList.toggle('playing', v); if (!v) { document.body.classList.remove('noaim'); seen.noaim = false; } if (!v) { closeChat(); talkLines.textContent = ''; } hadMouse = false;
+      // whatever had the keyboard in the lobby (the name box, the chat box, a button) gives it up: keys now play the game
+      const a = document.activeElement; if (v && a && a !== document.body && a.blur) a.blur();
+    });
     if (!on) return;
     const phase = match.phase, W = CFG.ROUNDS_TO_WIN;
 
