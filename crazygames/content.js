@@ -426,7 +426,7 @@ function telesTop(t){
   for(const o of c.tl){if(o.t<0)continue;const k=o.k;
     if(k===0){if(!o.done)continue;const f=Math.max(0,1-(o.t-o.dur)/.22);cBand(o.x,o.y,o.dx,o.dy,-o.w,o.len,o.w,PALE,.85*f);cBand(o.x,o.y,o.dx,o.dy,-o.w,o.len,o.w*.4,'#ffffff',f);}
     else if(k===1){if(o.done){const f=Math.max(0,1-(o.t-o.dur)/.22);cDisc(o.x,o.y,o.r,PALE,.6*f);cRing(o.x,o.y,o.r,'#ffffff',f,0,0,1.6);}}
-    else if(k===2){cArc(o.x,o.y,o.r-4,'#7fd6e8',.3,o.ga,o.gw,1.4);cArc(o.x,o.y,o.r,'#7fd6e8',.95,o.ga,o.gw,2.6);cArc(o.x,o.y,o.r+.6,'#eaffff',.9,o.ga,o.gw,1);}
+    else if(k===2){cArc(o.x,o.y,o.r,'#7fd6e8',.95,o.ga,o.gw,2.6);cArc(o.x,o.y,o.r+.6,'#eaffff',.9,o.ga,o.gw,1);}
     else if(k===3){if(o.t<o.warm)continue;const f=Math.min(1,(o.warm+o.dur-o.t)*3);
       for(let i=0;i<o.arms;i++){const a=o.a+i*TAU/o.arms,dx=Math.cos(a),dy=Math.sin(a);cBand(o.x,o.y,dx,dy,o.e.r,o.len,3,'#e2553e',.5*f);cBand(o.x,o.y,dx,dy,o.e.r,o.len,1.1,PALE,.9*f);
         ctx.globalAlpha=f;for(let q=o.e.r+4,n=i;q<o.len;q+=9,n++){const x=o.x+dx*q,y=o.y+dy*q;if(cSee(x,y,6))ds(SP.flame[(fl+n*3)&3],x,y-3);}ctx.globalAlpha=1;}}
@@ -442,8 +442,8 @@ function ground(cx,cy){
   for(const o of c.ob){if(!cSee(o.x,o.y,60))continue;const k=o.k;
     if(k==='lair'){if(!o.st){cShadow(o.x,o.y+4,OBW.lair);cSpr(CSP.lair[(ft*1.5+o.x|0)&1],o.x,o.y+OBY.lair);}else if(o.e&&!o.e.dead)cRing(o.e.x,o.e.y+4,o.e.r+5,'#ff7a3a',.85,8,t*.3,1.4);continue;}
     cShadow(o.x,o.y+4,OBW[k]);
-    if(k==='beacon'){const on=o.st&&o.pr>0;cRing(o.x,o.y,44,'#f4b740',o.st?.9:.45,18,t*.05,1.4);if(o.st)cDisc(o.x,o.y,44,'#f4b740',.05);cSpr(CSP.beacon[on?1+((ft*8|0)&3):0],o.x,o.y+OBY.beacon);}
-    else if(k==='shrine'){if(o.st===1){cDisc(o.x,o.y,17,'#b79cff',.12);cRing(o.x,o.y,17+(REDUCED?0:Math.sin(t*6)*2),'#b79cff',.85,0,0,1.4);}cSpr(CSP.shrine[o.st===1?1+((ft*3|0)&1):0],o.x,o.y+OBY.shrine,false,1,o.st===2?.5:1);}
+    if(k==='beacon'){const on=o.st&&o.pr>0;cRing(o.x,o.y,44,'#f4b740',o.st?.9:.45,18,t*.05,1.4);cSpr(CSP.beacon[on?1+((ft*8|0)&3):0],o.x,o.y+OBY.beacon);}
+    else if(k==='shrine'){if(o.st===1){cRing(o.x,o.y,17+(REDUCED?0:Math.sin(t*6)*2),'#b79cff',.85,0,0,1.4);}cSpr(CSP.shrine[o.st===1?1+((ft*3|0)&1):0],o.x,o.y+OBY.shrine,false,1,o.st===2?.5:1);}
     else if(k==='vault'){cRing(o.x,o.y,16,'#7fd6e8',o.ch>0?.9:.35,10,t*.1,1.2);cSpr(CSP.vault[0],o.x,o.y+OBY.vault);}
     else cSpr(CSP.stone[(ft*1.2+o.x|0)&1],o.x,o.y+OBY.stone);}
   const lh=c.lh;if(cSee(lh.x,lh.y,70)){cShadow(lh.x,lh.y+4,38);if(lh.open&&!lh.used)cRing(lh.x,lh.y,24,PALE,.9,12,t*.2,1.4);cSpr(CSP.light[lh.lit?2+((ft*4|0)&1):lh.open?1:0],lh.x,lh.y-26);}

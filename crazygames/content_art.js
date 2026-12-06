@@ -353,10 +353,10 @@ function cDisc(x,y,r,col,al){if(r<.5||!cSee(x,y,r+2))return;ctx.globalAlpha=al;c
 /* a filled convex quad with crisp pixel edges: one span per art-pixel row, clipped to the view */
 function cQuad(x0,y0,x1,y1,x2,y2,x3,y3,col,al){
   const X=[x0*Z,x1*Z,x2*Z,x3*Z],Y=[y0*Z,y1*Z,y2*Z,y3*Z],ya=Math.max(Math.floor(Math.min(Y[0],Y[1],Y[2],Y[3])),Math.floor(cVY0*Z)),yb=Math.min(Math.ceil(Math.max(Y[0],Y[1],Y[2],Y[3])),Math.ceil(cVY1*Z)),xa=Math.floor(cVX0*Z),xb=Math.ceil(cVX1*Z);
-  if(yb<=ya)return;ctx.globalAlpha=al;ctx.fillStyle=col;ctx.beginPath();
+  if(yb<=ya)return;ctx.globalAlpha=al;ctx.fillStyle=col;
   for(let y=ya;y<yb;y++){const yc=y+.5;let l=1e9,r=-1e9;for(let i=0;i<4;i++){const j=(i+1)&3,a=Y[i],b=Y[j];if((a<=yc)===(b<=yc))continue;const x=X[i]+(yc-a)/(b-a)*(X[j]-X[i]);if(x<l)l=x;if(x>r)r=x;}
-    if(r<xa||l>xb||r<l)continue;l=Math.max(xa,Math.round(l));r=Math.min(xb,Math.round(r));if(r>l)ctx.rect(l,y,r-l,1);}
-  ctx.fill();ctx.globalAlpha=1;}
+    if(r<xa||l>xb||r<l)continue;l=Math.max(xa,Math.round(l));r=Math.min(xb,Math.round(r));if(r>l)ctx.fillRect(l,y,r-l,1);}
+  ctx.globalAlpha=1;}
 /* a straight band from q=a to q=b along the unit vector dx,dy; hw = half width */
 function cBand(x,y,dx,dy,a,b,hw,col,al){const nx=-dy*hw,ny=dx*hw;cQuad(x+dx*a+nx,y+dy*a+ny,x+dx*b+nx,y+dy*b+ny,x+dx*b-nx,y+dy*b-ny,x+dx*a-nx,y+dy*a-ny,col,al);}
 /* a dashed line of square dots: th = thickness, gap = dash period, ph slides the dashes along */
@@ -364,7 +364,7 @@ function cDash(x,y,dx,dy,a,b,th,col,al,gap,ph){ctx.globalAlpha=al;ctx.fillStyle=
   for(let q=a;q<b;q+=st){if(gap&&(((q-ph)%gap)+gap)%gap>gap*.55)continue;const px=x+dx*q,py=y+dy*q;if(px<cVX0-2||px>cVX1+2||py<cVY0-2||py>cVY1+2)continue;ctx.rect(Math.round(px*Z)-h,Math.round(py*Z)-h,t,t);}
   ctx.fill();ctx.globalAlpha=1;}
 /* a ring with one open arc (centre angle ga, half width gw); th = thickness */
-function cArc(x,y,r,col,al,ga,gw,th){if(r<1)return;ctx.globalAlpha=al;ctx.fillStyle=col;const t=Math.max(1,Math.round(th*Z)),h=t>>1,n=Math.max(16,Math.ceil(r*TAU/(th*.7))),st=TAU/n,c1=Math.cos(st),s1=Math.sin(st),
+function cArc(x,y,r,col,al,ga,gw,th){if(r<1)return;ctx.globalAlpha=al;ctx.fillStyle=col;const t=Math.max(1,Math.round(th*Z)),h=t>>1,n=Math.max(16,Math.ceil(r*TAU/(th*.85))),st=TAU/n,c1=Math.cos(st),s1=Math.sin(st),
     g0=((ga%TAU)+TAU)%TAU,x0=cVX0-3,x1=cVX1+3,y0=cVY0-3,y1=cVY1+3;let cs=1,sn=0;ctx.beginPath();
   for(let i=0;i<n;i++){const px=x+cs*r,py=y+sn*r,q=cs*c1-sn*s1;sn=sn*c1+cs*s1;cs=q;if(px<x0||px>x1||py<y0||py>y1)continue;let da=Math.abs(i*st-g0);if(da>Math.PI)da=TAU-da;if(da<gw)continue;ctx.rect(Math.round(px*Z)-h,Math.round(py*Z)-h,t,t);}
   ctx.fill();ctx.globalAlpha=1;}
