@@ -11,7 +11,7 @@
 //   shoulder               +1 = camera over the right shoulder, -1 = left (read/write); swapShoulder() toggles (Q)
 //   input.dash, input.swap one-shot flags (set true to dash / swap shoulder on the next update), input.dx/dy
 //   view                   read-only snapshot of the camera rig for tests and the HUD: { head, pivot, dist, wantDist,
-//                          sideFrac, fade, radius, emote }
+//                          sideFrac, fade, radius, emote, tucked }
 //   TUNE                   the tunables below (live: changing a value takes effect immediately)
 //   aim                    { origin, dir }: the same ray as aimRay() but the live vectors, no copies (read-only;
 //                          for per-frame use). lock(): ask the browser for the mouse (must be called from a click).
@@ -24,7 +24,9 @@
 // Every leg stops short of whatever it touches, so the camera can never end up inside or see through geometry,
 // and the shoulder pivot cannot poke through a wall the player is leaning on. Finally the straight line from the
 // head to the camera is checked and the camera pulled in until it is clear, so the character is never hidden
-// behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual.
+// behind a door jamb. Pulling in is instant (it has to be); easing back out is gradual. Where pulling in could be
+// avoided by sitting closer to straight behind the head (walking through a doorway), the shoulder offset is
+// tucked in instead: a small sideways slide rather than a jump to the head and back.
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { moveCylinder, sweepBox } from './physics.js';
@@ -52,6 +54,10 @@ export const TUNE = {
   SWAP_RATE: 11,         // shoulder swap blend speed (1/s); higher is snappier
   EASE_OUT_RATE: 5,      // how fast the camera drifts back out after being pushed in (1/s)
   SIDE_OUT_RATE: 3.5,    // how fast the side offset recovers after being squeezed (fraction per second)
+  TUCK_POOR: 0.7,        // when geometry would pull the camera in below this fraction of DIST, try tucking the
+                         //   shoulder offset in instead (doorways). 0 disables tucking altogether
+  TUCK_GOOD: 0.92,       // ... and tuck only as far as needed to get back to this fraction of DIST
+  TUCK_GAIN: 0.6,        // metres of distance tucking must win to be worth doing (a wall right behind wins nothing)
   SKIN: 0.02,            // gap left between the camera cube and whatever it touched
   MARGIN: 0.04,          // slack added round the near plane when sizing the camera cube
   FADE_FAR: 1.15,        // character fully visible when the camera is at least this far from the head
@@ -239,6 +245,8 @@ export function createController(game) {
   let distCur = TUNE.DIST;  // camera distance in use
   let mix = 0, emoteT = 0;  // 0 = shoulder view, 1 = emote framing; seconds the emote has been showing
   let fadeCur = 1, hidden = false, fadedChar = null;
+  let tucked = false;       // the shoulder offset is being held in so the camera can stay back (see leg 1)
+  const sideV = new THREE.Vector3(), back = new THREE.Vector3();
   let trauma = 0, shakeT = 0, fovCur = 0;
   const view = { head, pivot, dist: 0, wantDist: 0, sideFrac: 1, fade: 1, radius: 0.2, emote: 0 };
 
@@ -247,6 +255,29 @@ export function createController(game) {
     if (len < 1e-4) return true;
     tmp.multiplyScalar(1 / len);
     return sweepBox(colliders, head, tmp, len, 0.03) >= len;
+  }
+
+  // Places `pivot` for a shoulder offset of `frac` (0 = straight behind the head, 1 = the full offset) and returns
+  // how far back from it the camera cube can go: up (or down) from the shoulder, back along the view direction,
+  // and, unless `skipLos`, pulled in until the head can see it. Uses sideV and dir as set by updateCamera.
+  function reach(colliders, frac, sideLen, upWant, wantDist, radius, skipLos) {
+    pivot.copy(head).addScaledVector(sideV, sideLen * frac);
+    const upLen = Math.abs(upWant);
+    if (upLen > 1e-4) {
+      const v = upWant > 0 ? UP : DOWN, t = sweepBox(colliders, pivot, v, upLen, radius);
+      pivot.addScaledVector(v, t < upLen ? Math.max(0, t - TUNE.SKIN) : upLen);
+    }
+    back.copy(dir).negate();
+    const tb = sweepBox(colliders, pivot, back, wantDist, radius);
+    let d = tb < wantDist ? Math.max(0, tb - TUNE.SKIN) : wantDist;
+    if (skipLos) return d;
+    camPos.copy(pivot).addScaledVector(dir, -d);
+    if (!losClear(colliders, camPos)) {
+      let lo = 0, hi = d;
+      for (let i = 0; i < 5; i++) { const mid = (lo + hi) * 0.5; camPos.copy(pivot).addScaledVector(dir, -mid); if (losClear(colliders, camPos)) lo = mid; else hi = mid; }
+      d = lo;
+    }
+    return d;
   }
 
   function updateCamera(dt, target, spectate) {
@@ -258,7 +289,7 @@ export function createController(game) {
     lastId = target.id; lastHead.copy(head); lastTime = game.time;
 
     // ---- blend state ----
-    if (cut) { mix = emoting ? 1 : 0; emoteT = 0; shoulderCur = api.shoulder; sideFrac = 1; liftCur = 0; trauma = 0; }
+    if (cut) { mix = emoting ? 1 : 0; emoteT = 0; shoulderCur = api.shoulder; sideFrac = 1; liftCur = 0; trauma = 0; tucked = false; }
     else mix = clamp(mix + (emoting ? dt : -dt) / TUNE.EMOTE_BLEND, 0, 1);
     if (emoting) emoteT += dt; else if (mix === 0) emoteT = 0;
     const e = smooth(mix);
@@ -287,31 +318,41 @@ export function createController(game) {
     RIGHT.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
     // ---- leg 1: head centre -> sideways to the shoulder ----
-    pivot.copy(head);
     const sideLen = Math.abs(sideWant);
-    let fAllowed = 1;
+    const upBase = TUNE.UP + (TUNE.EMOTE_UP - TUNE.UP) * e;
+    let fAllowed = 1, f = 1;
     if (sideLen > 1e-4) {
-      tmp.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1);
-      const t = sweepBox(colliders, head, tmp, sideLen, radius);
-      const free = t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen;
-      fAllowed = free / sideLen;
-      sideFrac = cut ? fAllowed : Math.min(fAllowed, sideFrac + TUNE.SIDE_OUT_RATE * dt);
-      pivot.addScaledVector(tmp, sideLen * sideFrac);
-    } else sideFrac = Math.min(1, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+      sideV.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1);
+      const t = sweepBox(colliders, head, sideV, sideLen, radius);
+      fAllowed = (t < sideLen ? Math.max(0, t - TUNE.SKIN) : sideLen) / sideLen;
+      f = cut ? fAllowed : Math.min(fAllowed, sideFrac + TUNE.SIDE_OUT_RATE * dt);
+      // ---- tuck the shoulder in rather than lose the distance ----
+      // Going through a doorway the shoulder-side camera cannot follow (the jamb is in its way), and the only other
+      // answer is to jump right up to the head and creep back out. If the camera could stay back by sitting closer
+      // to straight behind the head, slide it in just far enough instead. Everything here is decided from the
+      // geometry alone (not from how far the easing has got), so it cannot hunt back and forth.
+      if (TUNE.TUCK_POOR > 0 && e < 0.5) {
+        const good = wantDist * TUNE.TUCK_GOOD, dFull = reach(colliders, fAllowed, sideLen, upBase + liftCur, wantDist, radius);
+        if (dFull >= good) tucked = false;
+        else {
+          const d0 = reach(colliders, 0, sideLen, upBase + liftCur, wantDist, radius), gain = d0 - dFull;
+          if (gain < TUNE.TUCK_GAIN * 0.5) tucked = false; else if (dFull < wantDist * TUNE.TUCK_POOR && gain >= TUNE.TUCK_GAIN) tucked = true;
+          if (tucked) { // the widest shoulder that still gives (nearly) the distance the centre line gives
+            const need = Math.min(good, d0 - 0.15); let lo = 0, hi = f;
+            if (reach(colliders, hi, sideLen, upBase + liftCur, wantDist, radius) < need) {
+              for (let i = 0; i < 5; i++) { const mid = (lo + hi) * 0.5; if (reach(colliders, mid, sideLen, upBase + liftCur, wantDist, radius) >= need) lo = mid; else hi = mid; }
+              f = lo;
+            }
+          }
+        }
+      } else tucked = false;
+    } else { sideV.set(0, 0, 0); f = Math.min(1, sideFrac + TUNE.SIDE_OUT_RATE * dt); tucked = false; }
+    sideFrac = f;
 
-    // ---- leg 2: up (or down, for the emote framing) ----
+    // ---- leg 2: up (or down, for the emote framing); leg 3: back along the view direction ----
     const liftWant = TUNE.SQUEEZE_LIFT * (1 - sideFrac) * (1 - e) * Math.abs(shoulderCur);
     liftCur = cut ? liftWant : liftCur + (liftWant - liftCur) * expo(10, dt);
-    const upWant = TUNE.UP + (TUNE.EMOTE_UP - TUNE.UP) * e + liftCur, upLen = Math.abs(upWant);
-    if (upLen > 1e-4) {
-      const v = upWant > 0 ? UP : DOWN, t = sweepBox(colliders, pivot, v, upLen, radius);
-      pivot.addScaledVector(v, t < upLen ? Math.max(0, t - TUNE.SKIN) : upLen);
-    }
-
-    // ---- leg 3: back along the view direction ----
-    tmp.copy(dir).negate();
-    const tb = sweepBox(colliders, pivot, tmp, wantDist, radius);
-    const allowed = tb < wantDist ? Math.max(0, tb - TUNE.SKIN) : wantDist;
+    const allowed = reach(colliders, sideLen > 1e-4 ? sideFrac : 0, sideLen, upBase + liftCur, wantDist, radius, true);
     let d = cut ? allowed : Math.min(allowed, distCur + (wantDist - distCur) * expo(TUNE.EASE_OUT_RATE, dt));
     camPos.copy(pivot).addScaledVector(dir, -d);
     // ---- keep the character in sight: the head must see the camera ----
@@ -367,7 +408,7 @@ export function createController(game) {
       }
     }
 
-    view.dist = d; view.wantDist = wantDist; view.sideFrac = sideFrac; view.fade = fadeCur; view.radius = radius; view.emote = e;
+    view.tucked = tucked; view.dist = d; view.wantDist = wantDist; view.sideFrac = sideFrac; view.fade = fadeCur; view.radius = radius; view.emote = e;
   }
 
   const api = {

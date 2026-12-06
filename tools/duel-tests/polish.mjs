@@ -187,6 +187,43 @@ const cue = await p.evaluate(async () => {
 check('the cue shows on the dot when the shot would be blocked and not in the open', cue.found && cue.shown && !cue.open, cue);
 check('the cue does not flicker while the aim sweeps past an edge', cue.found && cue.onFrames > 10 && cue.flips <= 4, cue);
 
+// ---- camera: through the doorway without jumping to the head, and never inside geometry ----
+const camera = await p.evaluate(() => {
+  const g = __duel.game, T = g.THREE, me = g.me, cols = g.world.colliders, cam = g.camera, k = g.controller.input.keys, v = new T.Vector3();
+  const inside = (pt) => cols.some((c) => !c.noRay && pt.x > c.min.x && pt.x < c.max.x && pt.y > c.min.y && pt.y < c.max.y && pt.z > c.min.z && pt.z < c.max.z);
+  const clips = () => { // is the lens, or any corner of the near plane, inside something?
+    const nh = cam.near * Math.tan(cam.fov * Math.PI / 360), nw = nh * cam.aspect;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { v.set(sx * nw, sy * nh, sx || sy ? -cam.near : 0).applyQuaternion(cam.quaternion).add(cam.position); if (inside(v)) return true; }
+    return false;
+  };
+  const run = (start, yaw, keys, frames, turn, sh) => {
+    me.pos.set(start[0], 0, start[1]); me.yaw = yaw; me.pitch = 0; g.controller.shoulder = sh; g.time += 1;
+    for (const c in k) k[c] = false; for (let i = 0; i < 20; i++) __duel.step(1 / 60);
+    for (const c of keys) k[c] = true;
+    const r = { clip: 0, minDist: 9, maxJump: 0, hidden: 0 }; let prev = null;
+    for (let i = 0; i < frames; i++) {
+      me.yaw += turn / 60; me.pitch = turn ? Math.sin(i / 23) * 0.9 : 0; __duel.step(1 / 60);
+      const view = g.controller.view; if (clips()) r.clip++; if (view.fade < 0.3) r.hidden++;
+      r.minDist = Math.min(r.minDist, view.dist); if (prev !== null) r.maxJump = Math.max(r.maxJump, Math.abs(view.dist - prev)); prev = view.dist;
+    }
+    for (const c in k) k[c] = false;
+    return r;
+  };
+  const out = { door: [], clip: 0 };
+  for (const sh of [1, -1]) for (const x of [-0.25, 0, 0.25]) {
+    out.door.push(run([x, 13.2], Math.PI, ['KeyW'], 110, 0, sh));   // walking in, facing the house
+    out.door.push(run([x, 19], 0, ['KeyW'], 110, 0, sh));           // walking out, facing the street
+    out.door.push(run([x, 13.6], 0, ['KeyS'], 72, 0, sh));         // backing in while watching the street
+  }
+  // turning on the spot, looking up and down, in the tight places
+  for (const at of [[-3, 16.8], [3, 16.75], [0, 16.1], [4.4, 22.6], [-4.5, 16.7], [3.6, 6.1], [4.3, 18.5], [0.5, 16.6]]) for (const sh of [1, -1]) out.clip += run(at, 0, [], 200, 3.2, sh).clip;
+  return out;
+});
+const worst = camera.door.reduce((a, r) => ({ clip: a.clip + r.clip, minDist: Math.min(a.minDist, r.minDist), maxJump: Math.max(a.maxJump, r.maxJump), hidden: a.hidden + r.hidden }), { clip: 0, minDist: 9, maxJump: 0, hidden: 0 });
+note('door runs: ' + JSON.stringify(camera.door.map((r) => [+r.minDist.toFixed(2), +r.maxJump.toFixed(2), r.hidden])));
+check('through the doorway (in, out, backing in; both shoulders) the camera stays back and never jumps to the head', worst.minDist > 1.4 && worst.maxJump < 0.45 && worst.hidden === 0, worst);
+check('the camera is never inside geometry: doorway runs and turning on the spot in tight places', worst.clip === 0 && camera.clip === 0, [worst.clip, camera.clip]);
+
 // ---- an error in one module does not stop the frame loop, and is reported once ----
 const before = env.errors.length;
 const loop = await p.evaluate(async () => {
