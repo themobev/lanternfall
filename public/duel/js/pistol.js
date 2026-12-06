@@ -8,18 +8,28 @@
 //   clear()                             // remove all bullets (round end); short effects are allowed to finish
 // }
 // Optional extras: bulletCount() -> bullets in flight; solve(shooter, aim) -> shot without firing (for tests / a bot
-// that wants to know where its shot would go); TUNE is exported.
+// that wants to know where its shot would go); blocked(shooter, aim) -> true when that shot would stop well short of
+// what the dot is on (allocation-light, for the HUD cue); TUNE is exported.
 //
 // How a shot is worked out (see solveShot): the centre dot is the truth. The aim ray is cast against the world and
 // the other player, ignoring everything nearer than the shooter, to find the point under the dot. The bullet then
-// leaves the gun towards that point. If the gun is poking into or through something (the player is hugging a wall)
-// the bullet starts on the near face of that thing instead, heading into it, so it can never come out the far side.
+// leaves the gun towards that point. If cover right beside the shooter is in the gun's way while the dot is clear
+// (a peek) and enough of the shooter is out of cover, the bullet follows the sight line instead. Otherwise, if the
+// gun is poking into or through something (the player is hugging a wall) the bullet starts on the near face of that
+// thing, heading into it, so it can never come out the far side.
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { raycast, rayHitsPlayer } from './physics.js';
+import { raycast, rayHitsPlayer, sweepBox } from './physics.js';
 
 export const TUNE = {
-  PEEK_DIST: 1.6,          // m: a blocker this close to the gun, with the dot clear beyond it, is shot past (see solveShot step 4)
+  // --- peeking (see solveShot step 4) ---
+  PEEK_DIST: 1.6,         // m: a blocker this close to the gun, with the dot clear beyond it, is shot past along the sight line
+  PEEK_EXPOSE: 0.25,      // m from the body's axis: the sight line moved in to here must be clear too, so a peeking
+                          //    shooter always has (HIT_RADIUS - this) of body out of cover. Smaller = must lean out
+                          //    further before the shot is live; 0.6 or more = no requirement (hidden shooters possible)
+  // --- "shot blocked" cue (see shotBlocked; shown by hud.js) ---
+  CUE_GAP: 1.0,           // m: the bullet must stop at least this far short of the point under the dot
+  CUE_RANGE: 45,          // m: blockers further from the gun than this are not reported
   // --- aiming ---
   CHEST_HEIGHT: 1.25,     // m above the feet: where the "is the gun behind a wall" check starts from
   AIM_FAR: 150,           // m: where the dot is taken to point when it is on open sky
@@ -76,7 +86,7 @@ export function createPistol(game) {
   // scratch vectors: nothing below allocates per frame
   const vA = new THREE.Vector3(), vChest = new THREE.Vector3(), vStart = new THREE.Vector3(), vC = new THREE.Vector3();
   const vMuz = new THREE.Vector3(), vT = new THREE.Vector3(), vO = new THREE.Vector3(), vD = new THREE.Vector3();
-  const vN = new THREE.Vector3(), vP = new THREE.Vector3(), vQ = new THREE.Vector3();
+  const vN = new THREE.Vector3(), vP = new THREE.Vector3(), vQ = new THREE.Vector3(), vE = new THREE.Vector3(), vAim = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), qRoll = new THREE.Quaternion();
   const m4 = new THREE.Matrix4(), qM = new THREE.Quaternion(), sM = new THREE.Vector3();
 
@@ -304,14 +314,34 @@ export function createPistol(game) {
     }
     return null;
   }
-  // Fills vO (bullet origin) and vD (unit direction) for `shooter` aiming along `aim`.
+  // Is enough of the shooter out of cover for a sight-line shot to be fair? The sight line runs from the shoulder
+  // point, up to 0.6 m to the side of the body, so it can be clear of a jamb while the whole body is still hidden
+  // behind the wall. Requires the same line moved in to PEEK_EXPOSE from the body's axis to be clear as well:
+  // then at least (HIT_RADIUS - PEEK_EXPOSE) of the body is in the open and can be shot back at.
+  function exposed(shooter, tHit) {
+    if (!(TUNE.PEEK_EXPOSE >= 0)) return true;
+    const hl = Math.hypot(vA.x, vA.z); if (hl < 0.2) return true;            // aiming almost straight up or down
+    const rx = -vA.z / hl, rz = vA.x / hl;                                    // to the right of the aim
+    const lat = (vStart.x - shooter.pos.x) * rx + (vStart.z - shooter.pos.z) * rz;
+    if (Math.abs(lat) <= TUNE.PEEK_EXPOSE) return true;                       // the line already crosses the body (a bot's eye ray)
+    const shift = lat - Math.sign(lat) * TUNE.PEEK_EXPOSE;
+    vE.set(vStart.x - rx * shift, vStart.y, vStart.z - rz * shift);
+    const len = Math.min(tHit, TUNE.PEEK_DIST + 1);
+    return sweepBox(colliders(), vE, vA, len, 0) >= len;
+  }
+
+  // Fills vO (bullet origin) and vD (unit direction) for `shooter` aiming along `aim`; also vAim, the point under the dot.
   function solveShot(shooter, aim) {
     vA.copy(aim.dir); if (vA.lengthSq() < 1e-12) vA.set(-Math.sin(shooter.yaw), 0, -Math.cos(shooter.yaw)); vA.normalize();
     vChest.set(shooter.pos.x, shooter.pos.y + TUNE.CHEST_HEIGHT, shooter.pos.z);
 
     // 1. The point under the dot. Skip everything nearer than the shooter: the camera sits behind the character,
     //    so whatever lies between the two (a post, the window frame beside us) must not catch the aim.
-    const tSkip = Math.max(0, vC.copy(vChest).sub(aim.origin).dot(vA));
+    //    (controller.aimRay() already starts level with the character, so the skip is at most ~0.4 m, when looking
+    //    down. If something solid lies inside that stretch the dot is on it, and it is not skipped: otherwise a
+    //    shot could start on the far side of, or inside, a crate the player is leaning over.)
+    let tSkip = Math.max(0, vC.copy(vChest).sub(aim.origin).dot(vA));
+    if (tSkip > 1e-4 && sweepBox(colliders(), aim.origin, vA, tSkip, 0) < tSkip) tSkip = 0;
     vStart.copy(aim.origin).addScaledVector(vA, tSkip);
     let tHit = TUNE.AIM_FAR;
     const h = raycast(colliders(), vStart, vA, tHit); if (h) tHit = h.t;
@@ -319,41 +349,61 @@ export function createPistol(game) {
       const p = players[i]; if (p === shooter || p.alive === false) continue;
       const tp = rayHitsPlayer(vStart, vA, tHit, p); if (tp !== null && tp < tHit) tHit = tp;
     }
+    vAim.copy(vStart).addScaledVector(vA, tHit);
 
     // 2. Where the gun is. A missing or absurd muzzle (never refreshed) is rebuilt from the aim direction.
     vMuz.copy(shooter.muzzle);
     if (!Number.isFinite(vMuz.x + vMuz.y + vMuz.z) || vMuz.distanceToSquared(vChest) > TUNE.MUZZLE_MAX_REACH * TUNE.MUZZLE_MAX_REACH) vMuz.copy(vChest).addScaledVector(vA, 0.6);
-    // Is the way from the chest to the gun clear? If not the gun is in or through something: start the bullet on
-    // the near face, heading in, so it strikes right there and never appears on the far side.
+    // Is the way from the chest to the gun clear? If not the gun is in or through something.
     vC.copy(vMuz).sub(vChest); const reach = vC.length();
+    let w = null;
     if (reach > 1e-4) {
       vC.multiplyScalar(1 / reach);
-      const w = raycast(colliders(), vChest, vC, reach); let tb = w ? w.t : reach, body = false;
+      w = raycast(colliders(), vChest, vC, reach); let tb = w ? w.t : reach, body = false;
       for (let i = 0; i < players.length; i++) {
         const p = players[i]; if (p === shooter || p.alive === false) continue;
         const tp = rayHitsPlayer(vChest, vC, tb, p); if (tp !== null && tp <= tb) { tb = tp; body = true; }
       }
+      // gun pressed into the other player: the bullet starts at their body
       if (body) { vO.copy(vChest).addScaledVector(vC, Math.max(0, tb - TUNE.WALL_BACKOFF)); vD.copy(vC); return; }
-      if (w) {
-        vO.copy(w.point).addScaledVector(w.normal, TUNE.WALL_BACKOFF);
-        vT.copy(aim.origin).addScaledVector(vA, tSkip + tHit); vD.copy(vT).sub(vO);
-        // keep the player's aim if it goes into the wall anyway, otherwise go straight in
-        if (vD.lengthSq() < 1e-8 || vD.normalize().dot(w.normal) > -0.25) vD.copy(w.normal).negate();
-        return;
-      }
     }
 
     // 3. From the gun to the point under the dot. A very near point would give a wild angle from the hip, so aim
     //    instead at a point further along the same sight line; the bullet still meets the near thing on its way.
-    const tMuz = vC.copy(vMuz).sub(aim.origin).dot(vA);
-    vT.copy(aim.origin).addScaledVector(vA, Math.max(tSkip + tHit, tMuz + TUNE.MIN_CONVERGE));
-    vO.copy(vMuz); vD.copy(vT).sub(vMuz).normalize();
+    let gunBlocked = !!w;
+    if (!w) {
+      const tMuz = vC.copy(vMuz).sub(aim.origin).dot(vA);
+      vT.copy(aim.origin).addScaledVector(vA, Math.max(tSkip + tHit, tMuz + TUNE.MIN_CONVERGE));
+      vO.copy(vMuz); vD.copy(vT).sub(vMuz).normalize();
+      const near = Math.min(TUNE.PEEK_DIST, vT.distanceTo(vMuz) - 0.05);
+      gunBlocked = near > 0 && sweepBox(colliders(), vMuz, vD, near, 0) < near;
+    }
 
-    // 4. Peeking: the dot can be clear of a door jamb or window sill while the hip-height gun is still behind it.
-    //    If something stops the bullet close to the gun although the sight line is open well beyond it, fire along
-    //    the sight line instead, so what the dot shows is what the shot does.
-    const toTarget = vT.distanceTo(vMuz), near = Math.min(TUNE.PEEK_DIST, toTarget - 0.05);
-    if (near > 0 && tHit > TUNE.PEEK_DIST && raycast(colliders(), vMuz, vD, near)) { vO.copy(vStart); vD.copy(vA); }
+    // 4. Peeking: the dot can be clear of a door jamb or window sill while the hip-height gun is still behind it
+    //    (or poking into it). If something stops the bullet close to the gun although the sight line is open well
+    //    beyond it, and the shooter is far enough out of cover to be shot back at, fire along the sight line
+    //    instead, so what the dot shows is what the shot does. The bullet then starts on the sight line beside the
+    //    shoulder (a point the camera rig has already proved is in the open) and can only hit what the dot is on.
+    if (gunBlocked && tHit > TUNE.PEEK_DIST && exposed(shooter, tHit)) { vO.copy(vStart); vD.copy(vA); return; }
+
+    // 5. Gun in or through a wall and no peek: start the bullet on the near face, heading in, so it strikes right
+    //    there and never appears on the far side.
+    if (w) {
+      vO.copy(w.point).addScaledVector(w.normal, TUNE.WALL_BACKOFF);
+      vD.copy(vAim).sub(vO);
+      // keep the player's aim if it goes into the wall anyway, otherwise go straight in
+      if (vD.lengthSq() < 1e-8 || vD.normalize().dot(w.normal) > -0.25) vD.copy(w.normal).negate();
+    }
+  }
+
+  // Would the shot fired right now stop well short of what the dot is on? (For the HUD's "shot blocked" cue.)
+  // Cheap enough to call a few times a second; the HUD adds the hysteresis.
+  function shotBlocked(shooter, aim) {
+    solveShot(shooter, aim);
+    const toAim = vAim.distanceTo(vO), len = Math.min(toAim, TUNE.CUE_RANGE);
+    if (len <= TUNE.CUE_GAP) return false;
+    if (solidAt(vO)) return true;
+    return sweepBox(colliders(), vO, vD, len, 0) < len - TUNE.CUE_GAP;
   }
 
   // ------------------------------------------------------------------ bullets
@@ -449,6 +499,7 @@ export function createPistol(game) {
     // ---- optional extras ----
     bulletCount() { let n = 0; for (const b of bullets) if (b.state === 1) n++; return n; },
     solve(shooter, aim) { solveShot(shooter, aim); return { o: [vO.x, vO.y, vO.z], d: [vD.x, vD.y, vD.z] }; },
+    blocked(shooter, aim) { return !!(shooter && aim && aim.origin && aim.dir) && shotBlocked(shooter, aim); },
     TUNE,
   };
   let lastPull = -99;
