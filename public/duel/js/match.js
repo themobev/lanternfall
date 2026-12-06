@@ -45,6 +45,9 @@ export const TUNE = {
   MIN_SHOT_GAP: 0.5,     // fraction of CFG.FIRE_COOLDOWN; opponent shots arriving faster are dropped
   BUFFER_MAX: 40,
   RESULT_RETRY_MS: 2500,
+  EMOTE_DELAY_MS: 550,   // the winner's emote (and the camera swinging round to show it) starts this long after the
+                         // kill, so the winner sees the last shot land and the loser fall first. Never more than a
+                         // quarter of CFG.END_SECONDS.
 };
 
 const fin = (...a) => a.every((v) => typeof v === 'number' && isFinite(v));
@@ -62,12 +65,12 @@ export function createMatch(game) {
   let iDied = false, foeDied = false;
   let base = { me: 0, foe: 0 }; // score when the current round began
   let lastHeard = 0, lastTick = 0, lastShotIn = 0, reported = false, botOn = false;
+  let emoteWho = null, emoteAt = 0; // the round's winner, and the real time at which their emote begins
   const buf = [];               // received opponent states, oldest first
 
   const send = (o) => (link ? link.send(o) : false);
-  const requestLock = () => {
-    try { const p = game.renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* needs a click; the HUD offers one */ }
-  };
+  // Works when we got here from a click (practice, rematch button); otherwise the HUD shows "click to play".
+  const requestLock = () => { if (game.controller.lock) game.controller.lock(); };
   const releaseLock = () => { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ } };
   const stopBot = () => { if (botOn) { botOn = false; if (game.stopBot) game.stopBot(); } };
 
@@ -82,7 +85,7 @@ export function createMatch(game) {
   }
 
   function beginRound() {
-    m.round++; iDied = foeDied = false; m.outcome = null;
+    m.round++; iDied = foeDied = false; m.outcome = null; emoteWho = null;
     base = { me: m.score.me, foe: m.score.foe };
     placeAtSpawn(me, game.world.spawns[me.side]); placeAtSpawn(foe, game.world.spawns[foe.side]);
     me.nextFireAt = foe.nextFireAt = 0;
@@ -100,7 +103,7 @@ export function createMatch(game) {
     m.outcome = outcome;
     m.score.me = base.me + (outcome === 'me' ? 1 : 0); m.score.foe = base.foe + (outcome === 'foe' ? 1 : 0);
     const winner = outcome === 'me' ? me : outcome === 'foe' ? foe : null, loser = winner === me ? foe : winner === foe ? me : null;
-    if (winner) winner.emote = true;
+    if (winner) { emoteWho = winner; emoteAt = now() + Math.min(TUNE.EMOTE_DELAY_MS, CFG.END_SECONDS * 250); }
     game.emit('roundEnd', { winner, loser, draw: !winner, round: m.round });
     game.sfx(outcome === 'me' ? 'roundwin' : 'roundlose');
   }
@@ -132,7 +135,7 @@ export function createMatch(game) {
   function finish(won, forfeit, why) {
     if (m.phase === 'over' || m.phase === 'idle') return;
     m.phase = 'over'; m.result = { won, forfeit: !!forfeit, why: why || null };
-    if (forfeit) { me.emote = me.alive; foe.emote = false; }
+    if (forfeit) { me.emote = me.alive; foe.emote = false; emoteWho = null; }
     game.pistol.clear(); stopBot(); m.typing = false;
     m.rematch.possible = m.mode === 'bot' || (!!link && link.open && !m.peerGone);
     game.emit('matchEnd', { won });
@@ -198,7 +201,7 @@ export function createMatch(game) {
     buf.push(e); if (buf.length > TUNE.BUFFER_MAX) buf.shift();
     if (m.phase === 'play' && fin(s.h)) foeWasHit(clamp(Math.round(s.h), 0, CFG.HITS_TO_KILL)); // backup for the 'hit' message
     if (!s.al) foeLost();                                                                      // backup for the 'lost' message
-    if (m.phase === 'end' && m.outcome) foe.emote = !!s.em && m.outcome === 'foe';
+    if (m.phase === 'end' && m.outcome === 'foe' && s.em) foe.emote = true; // (their own delay has run out; ours follows within a moment anyway)
   }
 
   function onShot(s) {
@@ -259,6 +262,7 @@ export function createMatch(game) {
     const t = now();
     if (t - lastTick > TUNE.STALL_MS) lastHeard = t; // we were the one asleep
     lastTick = t;
+    if (emoteWho && t >= emoteAt) { if (m.phase === 'end' || m.phase === 'over') emoteWho.emote = true; emoteWho = null; }
     if (m.phase === 'countdown' && t >= until) {
       m.phase = 'play'; protectUntil = t + CFG.SPAWN_PROTECT * 1000;
       me.protectedUntil = foe.protectedUntil = game.time + CFG.SPAWN_PROTECT;
@@ -335,7 +339,7 @@ export function createMatch(game) {
     stop(quiet) {
       if (link) { if (link.open) send({ k: 'bye' }); link.close(TUNE.BYE_FLUSH_MS); }
       link = null; stopBot();
-      m.phase = 'idle'; m.result = null; m.outcome = null; m.typing = false; m.peerGone = false;
+      m.phase = 'idle'; m.result = null; m.outcome = null; m.typing = false; m.peerGone = false; emoteWho = null;
       m.rematch.mine = m.rematch.theirs = m.rematch.possible = false;
       me.emote = foe.emote = false; buf.length = 0;
       game.pistol.clear(); game.inMatch = false; releaseLock();

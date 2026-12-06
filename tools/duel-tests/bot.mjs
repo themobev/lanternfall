@@ -49,6 +49,7 @@ async function loseRound() {
 }
 
 check('shooting the bot twice wins round 1', await winRound());
+await until(p, () => __duel.game.me.emote || __duel.game.match.round > 1, null, 3000); // the emote starts a moment after the kill
 s = await snap(p);
 check('score 1:0, the bot is down, the player emotes and does not spectate', s.score.me === 1 && s.score.foe === 0 && (s.round > 1 || (!s.foe.alive && s.me.emote && !s.spectating)), s);
 check('hit events and a hit marker for the bot', (await events(p, 'hit')).filter((e) => e.victim === 'foe').length === 2);
@@ -70,7 +71,7 @@ check('the bot hooks ran again for the new match', (await p.evaluate(() => __hoo
 
 // the pause menu, then leaving
 await p.evaluate(() => document.exitPointerLock());
-check('with the pointer free the "Click to resume" menu shows', (await until(p, () => !document.getElementById('pause').classList.contains('hidden'), null, 3000)) && /Click to resume/.test(await text(p, '#pause h2')));
+check('with the pointer free the pause menu shows', (await until(p, () => !document.getElementById('pause').classList.contains('hidden'), null, 3000)) && /Paused|Click to play/.test(await text(p, '#pause h2')));
 await p.click('#pause-resume');
 check('Resume captures the pointer and hides the menu', await until(p, () => __duel.game.controller.input.locked && document.getElementById('pause').classList.contains('hidden'), null, 3000));
 await p.evaluate(() => document.exitPointerLock()); await until(p, () => !document.getElementById('pause').classList.contains('hidden'));

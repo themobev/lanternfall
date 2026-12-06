@@ -13,6 +13,9 @@
 //   view                   read-only snapshot of the camera rig for tests and the HUD: { head, pivot, dist, wantDist,
 //                          sideFrac, fade, radius, emote }
 //   TUNE                   the tunables below (live: changing a value takes effect immediately)
+//   aim                    { origin, dir }: the same ray as aimRay() but the live vectors, no copies (read-only;
+//                          for per-frame use). lock(): ask the browser for the mouse (must be called from a click).
+//   canLock                false on browsers without pointer lock (the HUD then says so)
 //
 // How the camera stays out of walls. The camera is treated as a small axis-aligned cube big enough to hold the
 // near plane's corners at any rotation plus the shake offset. Each frame that cube is swept through the map along
@@ -94,16 +97,25 @@ export function createController(game) {
   const typing = (e) => { const t = e.target && e.target.tagName; return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT'; };
   const release = () => { for (const k in input.keys) input.keys[k] = false; input.fire = false; input.dash = input.swap = false; input.dx = input.dy = 0; };
 
-  canvas.addEventListener('click', () => {
-    if (!game.inMatch || input.locked) return;
-    try { // raw mouse input (no OS acceleration) where the browser supports it
+  // Every path that captures the mouse goes through here, so the mouse always feels the same: raw input (no OS
+  // acceleration) where the browser supports it, the ordinary kind otherwise. Browsers only grant this from a
+  // click or key press; when they refuse, nothing happens and the HUD keeps its "click to play" card up.
+  const canLock = typeof canvas.requestPointerLock === 'function';
+  function lock() {
+    if (!canLock || document.pointerLockElement === canvas) return;
+    const plain = () => { try { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (err) { /* refused */ } };
+    try {
       const p = canvas.requestPointerLock({ unadjustedMovement: true });
-      if (p && p.catch) p.catch(() => { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); });
-    } catch (err) { /* pointer lock unavailable */ }
-  });
+      if (p && p.catch) p.catch((err) => { if (err && err.name === 'NotSupportedError') plain(); });
+    } catch (err) { plain(); }
+  }
+  canvas.addEventListener('click', () => { if (game.inMatch && !input.locked) lock(); });
   document.addEventListener('pointerlockchange', () => {
     input.locked = document.pointerLockElement === canvas;
-    if (!input.locked) { input.fire = false; input.dx = input.dy = 0; }
+    if (!input.locked) release(); // menu up (Esc) or focus gone: nothing stays held
+    else { // a button that was clicked to get here must not keep the keyboard (Space / Enter would press it again)
+      const a = document.activeElement; if (a && a !== document.body && a.blur && !typing({ target: a })) a.blur();
+    }
   });
   document.addEventListener('mousemove', (e) => {
     if (!input.locked) return;
@@ -365,6 +377,8 @@ export function createController(game) {
     swapShoulder() { api.shoulder = -api.shoulder; },
     update, updateCamera,
     aimRay() { return { origin: aimOrigin.clone(), dir: aimDir.clone() }; },
+    aim: { origin: aimOrigin, dir: aimDir },
+    lock, canLock,
     addRecoil(pitch, yaw) { kickP += pitch || 0; kickY += yaw || 0; },
     shake(amount = 0.5) { trauma = Math.min(1, trauma + amount); },
   };
