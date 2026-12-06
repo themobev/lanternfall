@@ -77,6 +77,13 @@ export const TUNE = {
   EMOTE_ORBIT_SPEED: 0.3,  // radians per second
   EMOTE_BLEND: 0.7,      // seconds to swing from the shoulder view to the front view (and back)
 
+  // ---- the beat on your own character after losing a round (before the view goes to the winner) ----
+  FALL_PITCH: -1.2,      // the view tips down to at least this (radians), so the body, which falls backwards, stays in frame
+  FALL_UP: 0.4,          // extra pivot height
+  FALL_DIST: 2.7,        // camera distance
+  FALL_SIDE: 0.4,        // fraction of the shoulder offset kept
+  FALL_BLEND: 0.3,       // seconds to get there
+
   // ---- recoil ----
   KICK_RATE: 38,         // how sharply the kick is applied (1/s); 38 means most of it lands within ~50 ms
   RECOVER_PITCH: 0.72,   // fraction of the vertical kick that settles back on its own (the rest is climb)
@@ -257,6 +264,7 @@ export function createController(game) {
   let liftCur = 0;          // squeeze lift in use
   let distCur = TUNE.DIST;  // camera distance in use
   let mix = 0, emoteT = 0;  // 0 = shoulder view, 1 = emote framing; seconds the emote has been showing
+  let fallMix = 0;          // 0 = shoulder view, 1 = looking down at my own fallen character
   let fadeCur = 1, hidden = false, fadedChar = null;
   let tucked = false;       // the shoulder offset is being held in so the camera can stay back (see leg 1)
   const sideV = new THREE.Vector3(), back = new THREE.Vector3();
@@ -306,6 +314,9 @@ export function createController(game) {
     else mix = clamp(mix + (emoting ? dt : -dt) / TUNE.EMOTE_BLEND, 0, 1);
     if (emoting) emoteT += dt; else if (mix === 0) emoteT = 0;
     const e = smooth(mix);
+    const fallen = target.alive === false && !spectate;
+    fallMix = cut && !fallen ? 0 : clamp(fallMix + (fallen ? dt : -dt) / TUNE.FALL_BLEND, 0, 1);
+    const fe = smooth(fallMix);
     shoulderCur += (api.shoulder - shoulderCur) * expo(TUNE.SWAP_RATE, dt);
     if (Math.abs(api.shoulder - shoulderCur) < 0.002) shoulderCur = api.shoulder;
 
@@ -324,15 +335,16 @@ export function createController(game) {
 
     // ---- wanted rig: shoulder view blended towards the emote framing ----
     const yaw = target.yaw + e * (Math.PI + TUNE.EMOTE_ORBIT_START + TUNE.EMOTE_ORBIT_SPEED * emoteT);
-    const pitch = target.pitch + (TUNE.EMOTE_PITCH - target.pitch) * e;
-    const sideWant = shoulderCur * TUNE.SIDE * (1 - e);
-    const wantDist = TUNE.DIST + (TUNE.EMOTE_DIST - TUNE.DIST) * e;
+    let pitch = target.pitch + (TUNE.EMOTE_PITCH - target.pitch) * e;
+    if (fe > 0) pitch = Math.min(pitch, pitch + (TUNE.FALL_PITCH - pitch) * fe);
+    const sideWant = shoulderCur * TUNE.SIDE * (1 - e) * (1 - (1 - TUNE.FALL_SIDE) * fe);
+    const wantDist = TUNE.DIST + (TUNE.EMOTE_DIST - TUNE.DIST) * e + (TUNE.FALL_DIST - TUNE.DIST) * fe;
     lookDir(yaw, pitch, dir);
     RIGHT.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
     // ---- leg 1: head centre -> sideways to the shoulder ----
     const sideLen = Math.abs(sideWant);
-    const upBase = TUNE.UP + (TUNE.EMOTE_UP - TUNE.UP) * e;
+    const upBase = TUNE.UP + (TUNE.EMOTE_UP - TUNE.UP) * e + TUNE.FALL_UP * fe;
     let fAllowed = 1, f = 1;
     if (sideLen > 1e-4) {
       sideV.copy(RIGHT).multiplyScalar(sideWant < 0 ? -1 : 1);
@@ -401,7 +413,7 @@ export function createController(game) {
     // ---- never fill the screen with the character's back: fade or hide it when the camera is close ----
     let alpha = smooth((cam.position.distanceTo(head) - TUNE.FADE_NEAR) / (TUNE.FADE_FAR - TUNE.FADE_NEAR));
     const ch = game.chars && game.chars[target.id];
-    if (ch && ch.setFade && e < 0.5 && d > 0.05) {
+    if (ch && ch.setFade && e < 0.5 && d > 0.05 && fe === 0) {
       // horizontal distance from the character's axis to the dot ray, where the ray passes them
       const ox = head.x - cam.position.x, oz = head.z - cam.position.z, hl = Math.hypot(aimDir.x, aimDir.z);
       if (hl > 0.2) {

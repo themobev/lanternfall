@@ -74,7 +74,8 @@ check('one pull, one shot, one shot sound', fired.shot && fired.sounds === 1, fi
 
 // ---- everything below drives the simulation by hand ----
 await p.evaluate(() => {
-  const real = performance.now.bind(performance); window.__skew = 0; performance.now = () => real() + window.__skew; // lets the test end phases at will
+  const real = performance.now.bind(performance); window.__skew = 0; window.__real = real;
+  performance.now = () => (window.__hold !== undefined ? window.__hold : real()) + window.__skew; // lets the test end phases at will, or stop the clock
   __duel.CFG.END_SECONDS = 3;
 });
 
@@ -89,8 +90,31 @@ check('the winner sees the kill first: the emote begins about half a second late
 const noaim = await p.evaluate(() => getComputedStyle(document.getElementById('dot')).display);
 check('no aim dot over the emote view', noaim === 'none', noaim);
 
+// ---- the loser sees their own fall for the same beat, then the winner, and the round still ends on time ----
+await p.evaluate(() => { window.__skew += 3000; });
+await until(p, () => __duel.game.match.phase === 'countdown', null, 5000);
+await p.evaluate(() => { window.__skew += 2100; });
+await until(p, () => __duel.game.match.phase === 'play', null, 5000);
+const fall = await p.evaluate(async () => {
+  const g = __duel.game, m = g.match, tick = () => new Promise((r) => setTimeout(r, 60)), camTo = (q) => +g.camera.position.distanceTo(q.pos).toFixed(1);
+  window.__skew += 1200; await tick();                       // past spawn protection
+  window.__hold = window.__real();                           // from here the clock only moves when the test moves it
+  m.playerHit(g.me, {}); m.playerHit(g.me, {}); await tick();
+  const r = { phase: m.phase, out: m.outcome, at0: { spec: m.spectating(), emote: g.foe.emote, me: camTo(g.me), foe: camTo(g.foe) } };
+  window.__skew += 300; await tick(); r.at300 = { spec: m.spectating(), emote: g.foe.emote, me: camTo(g.me) };
+  window.__skew += 400; await tick(); r.at700 = { spec: m.spectating(), emote: g.foe.emote, foe: camTo(g.foe), watching: document.getElementById('watching').textContent };
+  window.__skew += 2200; await tick(); r.at2900 = m.phase;
+  window.__skew += 200; await tick(); await tick(); r.at3100 = m.phase;
+  window.__skew += window.__hold - window.__real(); window.__hold = undefined;
+  return r;
+});
+check('the loser\'s view stays on their own fall for about half a second', fall.phase === 'end' && fall.out === 'foe' && !fall.at0.spec && !fall.at0.emote && fall.at0.me < 6 && fall.at0.foe > 8 && !fall.at300.spec && fall.at300.me < 6, fall);
+check('then it goes to the winner as the emote begins', fall.at700.spec && fall.at700.emote && fall.at700.foe < 5 && /^Watching /.test(fall.at700.watching), fall);
+check('the end of the round still lasts CFG.END_SECONDS in all', fall.at2900 === 'end' && fall.at3100 === 'countdown', fall);
+await p.evaluate(() => { __duel.game.controller.input.fire = true; });
+await sleep(50);
+
 // trigger held through the countdown
-await p.evaluate(() => { __duel.game.controller.input.fire = true; window.__skew += 3000; });
 await until(p, () => __duel.game.match.phase === 'countdown', null, 5000);
 const sh0 = await p.evaluate(() => { window.__skew += 2100; return __duel.game.me.shotAt; });
 await until(p, () => __duel.game.match.phase === 'play', null, 5000);

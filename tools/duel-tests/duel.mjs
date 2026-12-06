@@ -103,6 +103,9 @@ check('typing in chat did not move the player or stay open', await b.evaluate(()
 for (const pg of [a, b]) await pg.evaluate(() => { window.__emo = { me: false, foe: false }; setInterval(() => { const g = __duel.game; if (g.me.emote) __emo.me = true; if (g.foe.emote) __emo.foe = true; }, 10); });
 check('the second hit lands', (await shootAt(a, b, 1)) === 1);
 await until(a, () => !!__duel.game.match.outcome); await until(b, () => !!__duel.game.match.outcome);
+const ownFall = await b.evaluate(() => ({ spectating: __duel.game.match.spectating(), alive: __duel.game.me.alive, camToMe: +__duel.game.camera.position.distanceTo(__duel.game.me.pos).toFixed(1) }));
+check('the loser first sees their own character fall (or the beat has just passed)', !ownFall.alive && (ownFall.spectating || ownFall.camToMe < 5), ownFall);
+await until(b, () => __duel.game.match.spectating() && !document.getElementById('watching').classList.contains('hidden'), null, 3000);
 const hudEnd = [await a.evaluate(() => document.getElementById('banner-main').textContent), await b.evaluate(() => document.getElementById('banner-main').textContent), await b.evaluate(() => document.getElementById('watching').textContent)];
 sa = await snap(a); sb = await snap(b);
 check('the HUD says who took the round and who the loser is watching', hudEnd.join('|') === 'Round to you|Round to Ada|Watching Ada', hudEnd);

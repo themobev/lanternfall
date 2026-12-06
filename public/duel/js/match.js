@@ -3,7 +3,8 @@
 //   start(opts), stop()
 //   update(dt)
 //   canAct() -> boolean        // may the local player walk and shoot right now
-//   spectating() -> boolean    // should the camera follow the opponent (I lost the round)
+//   spectating() -> boolean    // should the camera follow the opponent (I lost the round, and have had a moment
+//                              // to see myself fall: see TUNE.EMOTE_DELAY_MS)
 //   localShot(shot)            // I fired; tell the opponent
 //   playerHit(victim, info)    // a bullet reached `victim` and this browser is the one that decides
 //   phase: 'idle'|'countdown'|'play'|'end'|'over', score: {me, foe}
@@ -46,8 +47,9 @@ export const TUNE = {
   BUFFER_MAX: 40,
   RESULT_RETRY_MS: 2500,
   EMOTE_DELAY_MS: 550,   // the winner's emote (and the camera swinging round to show it) starts this long after the
-                         // kill, so the winner sees the last shot land and the loser fall first. Never more than a
-                         // quarter of CFG.END_SECONDS.
+                         // kill, so the winner sees the last shot land and the loser fall first. The loser's view
+                         // stays on their own falling character for the same beat and then goes to the winner, as
+                         // the emote begins. Never more than a quarter of CFG.END_SECONDS (which is not lengthened).
 };
 
 const fin = (...a) => a.every((v) => typeof v === 'number' && isFinite(v));
@@ -66,6 +68,8 @@ export function createMatch(game) {
   let base = { me: 0, foe: 0 }; // score when the current round began
   let lastHeard = 0, lastTick = 0, lastShotIn = 0, reported = false, botOn = false;
   let emoteWho = null, emoteAt = 0; // the round's winner, and the real time at which their emote begins
+  let watchAt = 0;              // real time at which my view leaves my fallen character for the winner
+  const beat = () => Math.min(TUNE.EMOTE_DELAY_MS, CFG.END_SECONDS * 250);
   const buf = [];               // received opponent states, oldest first
 
   const send = (o) => (link ? link.send(o) : false);
@@ -103,7 +107,8 @@ export function createMatch(game) {
     m.outcome = outcome;
     m.score.me = base.me + (outcome === 'me' ? 1 : 0); m.score.foe = base.foe + (outcome === 'foe' ? 1 : 0);
     const winner = outcome === 'me' ? me : outcome === 'foe' ? foe : null, loser = winner === me ? foe : winner === foe ? me : null;
-    if (winner) { emoteWho = winner; emoteAt = now() + Math.min(TUNE.EMOTE_DELAY_MS, CFG.END_SECONDS * 250); }
+    // (when I lost, the emote is timed from my fall, not from the opponent's reply, so the view arrives as it starts)
+    if (winner) { emoteWho = winner; emoteAt = winner === foe && iDied ? watchAt : now() + beat(); }
     game.emit('roundEnd', { winner, loser, draw: !winner, round: m.round });
     game.sfx(outcome === 'me' ? 'roundwin' : 'roundlose');
   }
@@ -111,7 +116,7 @@ export function createMatch(game) {
   function died(victim) {
     victim.alive = false; victim.hp = 0; victim.diedAt = game.time;
     if (victim === me) {
-      iDied = true; enterEnd();
+      iDied = true; watchAt = now() + beat(); enterEnd();
       if (link) send({ k: 'lost', g, r: m.round }); else settle('foe'); // online: wait for 'won' or 'lost' back
     } else { foeDied = true; enterEnd(); settle('me'); }
   }
@@ -350,7 +355,7 @@ export function createMatch(game) {
 
     update() { tick(); if (m.mode === 'net' && m.phase !== 'idle') interpolate(); },
     canAct() { return m.phase === 'play' && me.alive && !m.typing; },
-    spectating() { return (m.phase === 'end' || m.phase === 'over') && !me.alive; },
+    spectating() { return (m.phase === 'end' || m.phase === 'over') && !me.alive && now() >= watchAt; },
     countdownLeft() { return m.phase === 'countdown' ? Math.max(0, (until - now()) / 1000) : 0; },
     protectLeft() { return m.phase === 'play' ? Math.max(0, (protectUntil - now()) / 1000) : 0; },
 

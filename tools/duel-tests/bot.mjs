@@ -54,6 +54,7 @@ s = await snap(p);
 check('score 1:0, the bot is down, the player emotes and does not spectate', s.score.me === 1 && s.score.foe === 0 && (s.round > 1 || (!s.foe.alive && s.me.emote && !s.spectating)), s);
 check('hit events and a hit marker for the bot', (await events(p, 'hit')).filter((e) => e.victim === 'foe').length === 2);
 check('the bot wins round 2 with its own bullets', await loseRound());
+await until(p, () => __duel.game.match.spectating() || __duel.game.match.round > 2, null, 3000); // the view stays on the fall for a moment first
 s = await snap(p);
 check('score 1:1; the player was hit twice and spectates while down', s.score.me === 1 && s.score.foe === 1 && (await events(p, 'hit')).filter((e) => e.victim === 'me').length === 2 && (s.round > 2 || (s.spectating && s.foe.emote)), s);
 check('round 3 starts with everyone up at full health', await until(p, () => { const g = __duel.game; return g.match.round === 3 && g.me.alive && g.foe.alive && g.me.hp === __duel.CFG.HITS_TO_KILL && g.foe.hp === __duel.CFG.HITS_TO_KILL && !g.me.emote && !g.foe.emote; }, null, 8000));
