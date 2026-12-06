@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lanternfall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div>
+    <div id="xpbar"><div id="xpfill"></div></div>
+    <div id="hudrow">
+      <div><span class="lbl">LEVEL</span> <span class="big" id="hlv">1</span> <span class="lbl" id="hdread"></span></div>
+      <div class="big" id="htime">00:00</div>
+      <div id="hudright">
+        <span><span class="lbl">KILLS</span> <span id="hkills">0</span></span>
+        <span><span class="lbl">GOLD</span> <span class="gold" id="hgold">0</span></span>
+        <button id="pausebtn" type="button" aria-label="Pause">II</button>
+      </div>
+    </div>
+  </div>
+  <div id="build"></div>
+</div>
+<div id="bossbar" class="hidden"><span id="bossname">The Bog Maw</span><div><i id="bossfill"></i></div></div>
+<div id="toast"></div>
+
+<div id="title" class="screen">
+  <div class="panel">
+    <h1>LANTERNFALL</h1>
+    <p>Carry the last lantern through the drowned marsh. Your weapons fire on their own. You only have to keep moving, and choose what to become.</p>
+    <div class="cols">
+      <div>
+        <h3>Choose a bearer</h3>
+        <div class="heroes" id="heroes"></div>
+        <div class="dread"><div><b id="dreadlbl">Dread 0</b><small id="dreadfx"></small></div><button id="dreadminus" type="button" aria-label="Lower Dread">-</button><button id="dreadplus" type="button" aria-label="Raise Dread">+</button></div>
+        <div class="startrow">
+          <button class="primary" id="startbtn" type="button">Light the lantern</button>
+          <span class="dim" id="best"></span>
+        </div>
+        <p class="dim">Move with WASD, arrow keys, or drag on a touch screen. Space or a double click dashes. Esc pauses. M mutes. Merchants and healing wells show on the minimap once you have found them.</p>
+      </div>
+      <div>
+        <h3>Leave behind <span class="gold" id="offcount" style="float:right"></span></h3>
+        <div class="toggles" id="toggles"></div>
+        <div class="runs" id="runs"></div>
+        <h3>Leaderboard</h3>
+        <div class="lb" id="lb"></div>
+        <p class="lbnote" id="lbnote">Looking for the leaderboard…</p>
+        <p class="dim">Turn off up to 4 weapons or charms so they are never offered. Your bearer's starting weapon always stays. Every run starts from nothing: no gold or upgrades carry over.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="levelup" class="screen hidden">
+  <div class="panel">
+    <h2 id="lutitle">Level up</h2>
+    <p class="dim" id="lusub">Pick one. Rarer cards give more levels at once.</p>
+    <div class="cards" id="cards"></div>
+    <div class="row">
+      <button id="rerollbtn" type="button">Reroll</button>
+      <button id="autobtn" type="button">Auto-pick: off</button>
+    </div>
+  </div>
+</div>
+
+<div id="merchant" class="screen hidden">
+  <div class="panel">
+    <h2 id="shoptitle">Merchant</h2>
+    <p class="dim" id="shopsub"></p>
+    <div class="cards" id="shopcards"></div>
+    <div class="row"><button class="primary" id="leavebtn" type="button">Leave</button><span>You have <span class="gold" id="shopgold">0</span> gold</span></div>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel" style="max-width:560px">
+    <h2>Paused</h2>
+    <div class="set">
+      <label for="fxrange">Effects</label><input id="fxrange" type="range" min="0" max="100" step="5"><output id="fxout"></output>
+      <label for="volrange">Volume</label><input id="volrange" type="range" min="0" max="100" step="5"><output id="volout"></output>
+    </div>
+    <h3>Build</h3>
+    <div class="blist" id="pblist"></div>
+    <h3>Damage dealt</h3>
+    <div class="dealt" id="pbuild"></div>
+    <div class="row">
+      <button class="primary" id="resumebtn" type="button">Resume</button>
+      <button id="autobtn2" type="button">Auto-pick: off</button>
+      <button id="quitbtn" type="button">End run</button>
+    </div>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="panel" style="max-width:640px">
+    <h2>The lantern goes dark</h2>
+    <p class="dim" id="oversub"></p>
+    <div class="stats" id="ostats"></div>
+    <p class="lbnote" id="orank"></p>
+    <h3>Build</h3>
+    <div class="blist" id="oblist"></div>
+    <h3>Damage dealt</h3>
+    <div class="dealt" id="odealt"></div>
+    <div class="row">
+      <button class="primary" id="againbtn" type="button">Try again</button>
+      <button id="campbtn" type="button">Back to camp</button>
+    </div>
+  </div>
+</div>
+
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
