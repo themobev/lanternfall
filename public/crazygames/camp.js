@@ -17,7 +17,7 @@ const head=el('div','ctop');head.append(panel.querySelector('h1'),panel.querySel
 const sr=left.querySelector('.startrow');panel.append(sr);
 const hintP=left.querySelector('p.dim');if(hintP)hintP.classList.add('chint');
 const best=$('best');
-const daily=btn('dailybtn','','daily');daily.append(el('b','','Daily run'),el('small'));daily.addEventListener('click',()=>{if(window.LFD)LFD.start();});
+const daily=btn('dailybtn','','daily');{const t=el('span','dtop');t.append(el('b','','Daily run'),el('i'));daily.append(t,el('small'));}daily.addEventListener('click',()=>{if(window.LFD)LFD.start();});
 $('startbtn').after(daily);
 const more=el('div','cmore');const fb=btn('featsbtn','Feats'),sb=btn('setbtn','Settings');
 fb.addEventListener('click',()=>LFF.open());sb.addEventListener('click',()=>LFS.open());
@@ -40,7 +40,8 @@ function tab(k){cur=k;for(const[x]of T){const on=x===k;pane[x].classList.toggle(
 const clock=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60|0).padStart(2,'0');
 function today(){
   if(!window.LFD)return;const day=LFD.today(),d=LFD.setup(day),h=HEROES[d.hero],b=LFD.best(day),s=LFD.streak();
-  daily.lastChild.textContent=h.name+'  ·  '+LFD.modNames(d.mods);daily.title='Today: '+h.name+' the '+h.role+'\n'+LFD.modText(d.mods);
+  daily.lastChild.textContent=h.name+'  ·  '+LFD.modNames(d.mods);
+  daily.querySelector('.dtop i').textContent=[b?'best '+clock(b.t):'',s?s+(s===1?' day':' days')+' in a row':''].filter(Boolean).join(', ');daily.title='Today: '+h.name+' the '+h.role+'\n'+LFD.modText(d.mods);
   const p=pane.day;p.textContent='';
   p.append(el('p','dim','The daily run for '+LFD.dayName(day)+'. Everyone gets the same bearer, map and modifiers today. A new one starts at midnight UTC.'));
   const who=el('div','dhero');const im=el('img','px');im.alt='';im.src=url(h.spr[0]);const tx=el('div');tx.append(el('b','',h.name+' the '+h.role),el('small','','Dread 0. Nothing is left behind.'));who.append(im,tx);p.append(who);

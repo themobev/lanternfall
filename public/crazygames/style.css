@@ -224,6 +224,8 @@ p{margin:6px 0;max-width:60ch}
 .camp .startrow>button{min-height:46px}
 button.daily{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:4px 14px;text-align:left;border-color:var(--amber);min-width:0;max-width:340px}
 button.daily b{font-family:var(--display);font-weight:500;font-size:20px;color:var(--amber);line-height:1}
+button.daily .dtop{display:flex;gap:10px;align-items:baseline;max-width:100%}
+button.daily .dtop i{font-style:normal;font-size:16px;color:var(--glow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.daily small{font-size:16px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cmore{display:flex;gap:8px;margin-left:auto;align-items:center}
 .cmore button{padding:4px 12px}
