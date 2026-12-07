@@ -68,5 +68,43 @@
     // if they go through the camp screen instead, the tutorial still runs on their first run
     document.getElementById('startbtn').addEventListener('click',()=>{if(!META.tut)setTimeout(startTut,50);});
   }
+  /* ---------- contextual tips ----------
+     One short line the first time each thing is on screen; it goes away when the player does the thing (or presses x).
+     Never pauses. Flags live in META.tips; skipping the tutorial skips these too, and players with a few runs behind them never see them. */
+  const tcss=document.createElement('style');tcss.textContent=`
+#ctip{position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:10px;max-width:min(560px,92vw);background:rgba(6,11,10,.86);border:2px solid var(--amber);padding:6px 8px 6px 12px;font-size:clamp(17px,2vw,22px);box-shadow:0 3px 0 #060b0a;pointer-events:none}
+#ctip.up{bottom:auto;top:4%} #ctip img{width:30px;height:30px;flex:none} #ctip button{pointer-events:auto;font-size:15px;padding:0 8px;opacity:.8}
+#ctip.boss{border-color:var(--ember)}`;document.head.append(tcss);
+  const T=()=>{let t=META.tips;if(!t||typeof t!=='object')t=META.tips={};return t;};
+  if(META.tut&&(META.runs||[]).length>=3){const t=T();for(const k of['obj','relic','merch','boss'])if(!t[k])t[k]=1;}
+  const tipDone=k=>{T()[k]=1;save();};
+  {const sk=stopTut;stopTut=function(f){if(f&&box&&stepI<STEPS.length){const t=T();for(const k of['obj','relic','merch','boss'])t[k]=1;}sk(f);};} // "Skip tutorial" also skips the tips
+  let tip=null,tipK='',tipT0=0,tipD=null;
+  function showTip(k,text,img,up,cls){
+    hideTip();tip=el('div');tip.id='ctip';if(up)tip.classList.add('up');if(cls)tip.classList.add(cls);tipK=k;tipT0=performance.now();
+    if(img){const i=el('img','px');i.alt='';i.src=img;tip.append(i);}
+    tip.append(el('span','',text));const x=el('button','','x');x.type='button';x.setAttribute('aria-label','Dismiss tip');x.addEventListener('click',()=>{tipDone(tipK);hideTip();});tip.append(x);document.body.append(tip);}
+  function hideTip(){if(tip){tip.remove();tip=null;tipK='';tipD=null;}}
+  const onScreen=(x,y)=>Math.abs(x-G.p.x)<W/2-8&&Math.abs(y-G.p.y)<H/2-8;
+  setInterval(()=>{
+    if(typeof G==='undefined'||!G||!G.c||FAST){hideTip();return;}
+    if(state==='title'||state==='over'){hideTip();return;}
+    const t=T(),c=G.c;
+    if(tip){ // the thing was done: dismiss
+      const k=tipK,age=performance.now()-tipT0;let ok=false;
+      if(k==='obj')ok=!!c.act||c.on>0||(state==='play'&&age>15000);
+      else if(k==='relic')ok=state!=='relic';
+      else if(k==='merch')ok=state!=='shop';
+      else if(k==='boss')ok=(state==='play'&&G.p.dashCd>0&&age>800)||!G.en.some(e=>e.boss&&!e.dead)||(state==='play'&&age>12000);
+      if(ok){tipDone(k);hideTip();}
+      else tip.style.display=(k==='relic'?state==='relic':k==='merch'?state==='shop':state==='play')?'':'none';
+      return;}
+    if(box)return; // the tutorial is still talking
+    if(state==='relic'&&!t.relic)showTip('relic','Relics last for this run only. Take the one that fits your build.',null,true);
+    else if(state==='shop'&&!t.merch)showTip('merch','One purchase, then they leave. Choose well, or walk away for free.',null,true);
+    else if(state==='play'&&!t.boss&&G.en.some(e=>e.boss&&!e.dead))showTip('boss','A boss. Red marks show where it will strike: step out, or dash through.',null,false,'boss');
+    else if(state==='play'&&!t.obj){for(const o of c.ob)if(o.k!=='stone'&&!o.st&&onScreen(o.x,o.y)){const im=CSP[o.k]&&CSP[o.k][0];showTip('obj',LFC.OBJ[o.k].name+': go to it to start. Each one you finish pays a relic.',im?url(im):null);break;}}
+  },250);
+
   window.LFTUT={start:startTut,stop:stopTut};
 })();

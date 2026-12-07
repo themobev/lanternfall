@@ -101,6 +101,7 @@ function newGame(){
     en:[],pr:[],eb:[],pk:[],pud:[],fx:[],pt:[],dn:[],hz:[],
     wp:[{id:h.w,lv:1,t:0,ang:0}],pas:{},kills:0,gold:0,pending:0,rerolls:3,
     dread:META.dread|0,lm:placeLandmarks(),met:{mud:1},freeze:0,spawnAcc:0,nextElite:40,nextBoss:180,nextSwarm:75,nextTier:240,bosses:0,shake:0,dealt:{},grid:new Map(),saveT:0,gemCount:0};
+  G.soft=META.runs.length<2; // a player's first two runs: foes hit 25% softer and the first boss is gentler (decided by saved run history only)
   recalc();G.p.hp=G.p.mhp;
   if(window.LFC)LFC.newGame();
 }
@@ -158,9 +159,10 @@ function hurt(e,dmg,src,kb){
 }
 function drop(k,x,y,v){x=clamp(x,-B+8,B-8);y=clamp(y,-B+8,B-8);G.pk.push({k:k,x:x,y:y,v:v||0,pull:false,dead:false});}
 function kill(e){
-  e.dead=true;G.kills++;sfx('kill');puff(e.x,e.y,'#d4e3cf',e.elite||e.boss?14:4);
+  const p_=G.p;e.dead=true;G.kills++;sfx('kill');puff(e.x,e.y,'#d4e3cf',e.elite||e.boss?14:4);
   if(window.LFC)LFC.onKill(e);
-  if(e.boss&&!(G.flood>0)){G.flood=5;G.floodN=(G.floodN||0)+1;G.floodT=G.t+1.5;toast('The marsh boils over');sfx('boss');}
+  if(e.boss){G.holdT=G.t+2.5;p_.inv=Math.max(p_.inv,2.5);if(!G.en.some(o=>o.boss&&!o.dead&&o!==e)){G.eb.length=0;if(G.c)for(const o of G.c.tl)o.dead=true;}} /* the kill plays out: no popups, no hits for 2.5 s */
+  if(e.boss&&!(G.flood>0)){G.flood=5;G.floodN=(G.floodN||0)+1;G.floodT=G.t+3;toast('The marsh boils over');sfx('boss');}
   if(G.gemCount>260){for(let i=0;i<8;i++){const g=G.pk[R()*G.pk.length|0];if(g&&g.k==='gem'&&!g.dead){g.v+=e.xp;break;}}}
   else{drop('gem',e.x,e.y,e.xp);G.gemCount++;}
   if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('boom');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
@@ -185,7 +187,7 @@ function mkEnemy(type,x,y,mods){
   if(mods)Object.assign(e,mods);
   if(e.elite||e.boss){e.hp*=Math.sqrt(W);e.spd*=Math.min(1.5,1+.04*Math.max(0,m-8));}
   if(e.elite){e.hp=Math.max(e.hp*8,240*hpMul*Math.sqrt(W)*(1+.6*G.bosses));e.sc=2;e.r*=1.8;e.xp*=25;e.dmg*=1.8;}
-  if(e.boss&&!G.bosses){e.hp*=.6;e.dmg*=.7;} // the first boss of a run is gentler, so new players get past it
+  if(e.boss&&!G.bosses){e.hp*=.6;e.dmg*=.7;if(G.soft){e.hp*=.8;e.soft=1;}} // the first boss of a run is gentler, so new players get past it; in a first or second run more so
   if(e.boss){e.hp*=3*(1+.6*G.bosses);e.sc=3;e.sa=0;e.sT=0;e.vl=0;e.tm=2;}
   e.mhp=e.hp;G.en.push(e);return e;
 }
@@ -256,7 +258,7 @@ const INTRO={gnat:'Gnats: fast and erratic',husk:'Husks: slow but tough',toad:'T
   brute:'Brutes: heavy hitters',frog:'Frogs: they leap and slam',skit:'Skitters: they wind up and dash',eel:'Eels: they circle and fire spreads',brood:'Broods: they spawn gnats',gazer:'Gazers: watch for the aim line'};
 /* a gentle opening: enemies start at 65% health and 70% damage and reach full strength at minute 3 */
 function early(m,lo){return m>=3?1:lo+(1-lo)*m/3;}
-const dmgNow=()=>1.24*Math.pow(GD,G.t/60)*Math.pow(wall(G.t/60),.25)*early(G.t/60,.7);
+const dmgNow=()=>1.24*Math.pow(GD,G.t/60)*Math.pow(wall(G.t/60),.25)*early(G.t/60,.7)*(G.soft?.75:1);
 function enemies(dt){
   const p=G.p,m=G.t/60,dmgMul=dmgNow(),far=viewR()*1.7,born=[];
   for(const e of G.en){
@@ -349,7 +351,7 @@ function update(dt){
   if(G.shake>0)G.shake-=dt;
   for(const a of[G.en,G.pr,G.eb,G.pk,G.pud,G.fx,G.pt,G.dn,G.hz]){let j=0;for(let i=0;i<a.length;i++)if(!a[i].dead)a[j++]=a[i];a.length=j;}
   G.saveT+=dt;if(G.saveT>15){G.saveT=0;save();}
-  if(state==='play'&&G.pending>0){if(META.auto)autoPick();else openLevel();}
+  if(state==='play'&&G.pending>0&&!(G.t<G.holdT)){if(META.auto)autoPick();else openLevel();}
 }
 
 /* dash: Space goes the way you are moving (or facing), a double click or double tap goes toward that point */
@@ -514,7 +516,7 @@ function landmarks(){
   const p=G.p;
   for(const l of G.lm){const d=Math.hypot(l.x-p.x,l.y-p.y);
     if(l.k==='well'){if(d<12&&G.t>=l.ready&&p.hp<p.mhp){p.hp=p.mhp;l.ready=G.t+180;sfx('pick');puff(p.x,p.y,'#63d6c1',12);toast('The well restores you');}}
-    else if(d<16){if(l.away){l.away=false;openShop(l);return;}}
+    else if(d<16){if(l.away&&!(G.t<G.holdT)){l.away=false;openShop(l);return;}}
     else if(d>30)l.away=true;}
 }
 /* x,y: position on screen in world units (world minus cx,cy). An arrow at the screen edge points at things out of view. */
