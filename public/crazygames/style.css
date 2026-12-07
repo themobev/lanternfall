@@ -3,7 +3,7 @@
   color-scheme:dark;
   --night:#0b1413; --bog:#14231f; --bog2:#1d332d; --moss:#4f7d46;
   --fog:#d4e3cf; --dim:#8aa396; --amber:#f4b740; --ember:#e2553e; --glow:#63d6c1; --epic:#b79cff; --mythic:#ff5a7a;
-  --display:"Pixelify Sans","Trebuchet MS",sans-serif;
+  --display:"LF Digits","Pixelify Sans","Trebuchet MS",sans-serif;
   --body:"VT323","Courier New",monospace;
 }
 *{box-sizing:border-box}

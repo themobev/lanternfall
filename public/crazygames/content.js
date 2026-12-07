@@ -240,7 +240,7 @@ function bossAI(e,dt,dist,ux,uy,bd){
   if(s===40){e.sT-=dt;if(e.sT<=0){if(e.vl>0){e.vl--;e.sT=1.3;tWave(e.x,e.y,50,240,bd*.8,e.ga,.7);e.ga+=e.gd*.6;e.flash=.15;sfx('boss');}else end(e,1.4);}return 0;}
   if(s===41){p.x=clamp(p.x-ux*34*dt,-B+6,B-6);p.y=clamp(p.y-uy*34*dt,-B+6,B-6);e.sa+=dt*2.6;e.sT-=dt;if(e.sT<=0){e.sT=.14;shot(e,e.sa,52,bd*.35);shot(e,e.sa+Math.PI,52,bd*.35);}if(e.tm<=0)end(e,1.5);return 0;}
   if(s===42){if(e.tm<=0){e.x=e.tx;e.y=e.ty;e.air=0;e.sc=3;end(e,.8);}return 0;}
-  if(e.tm<=0)end(e,e.rest);return 0;
+  if(e.tm<=0)end(e,e.rest*(e.pace||1));return 0;
 }
 function champAI(e,dt,dist,ux,uy,bd){e.tm-=dt;if(e.tm<=0){const p=G.p;e.tm=3.2;if(dist<200){tCirc(p.x,p.y,24,.8,bd*.8);if(e.hp<e.mhp*.5)ringShots(e,10,55,bd*.3);}}return e.spd;}
 function ai(e,dt,dist,ux,uy,dm){const sp=e.cai==='champ'?champAI(e,dt,dist,ux,uy,e.dmg*dm):bossAI(e,dt,dist,ux,uy,e.dmg*dm);
@@ -291,7 +291,7 @@ function objectives(dt){
   for(const o of c.ob){
     const d=Math.hypot(o.x-p.x,o.y-p.y),k=o.k;
     if(k==='beacon'){
-      if(!o.st){if(d<44&&!calm){o.st=1;o.need=Math.min(50,25+m+1.5*c.on);o.pr=0;o.mid=0;o.out=0;c.act=o;toast('Hold the beacon');sfx('boss');}}
+      if(!o.st){if(d<44&&!calm){o.st=1;o.need=Math.min(50,25+m+1.5*c.on)/3;o.pr=0;o.mid=0;o.out=0;c.act=o;toast('Hold the beacon');sfx('boss');}}
       else{if(d<44){o.pr+=dt;o.out=0;}else{o.pr=Math.max(0,o.pr-dt*.5);o.out+=dt;if(o.out>10&&o.pr<=0){o.st=0;if(c.act===o)c.act=null;toast('The beacon goes cold');continue;}}
         surge(o,dt,.5);
         if(!o.mid&&o.pr>=o.need*.5){o.mid=1;const q=ringPos();mkEnemy(pickType(),q[0],q[1],{elite:true});}

@@ -47,7 +47,7 @@ const PASSIVES={
   might:{name:'Whetstone',cat:'Power',icon:charmI('might'),desc:'Damage x1.06 per level.',val:L=>xs(Math.pow(1.06,L))+' damage'},
   rot:{name:'Marsh Rot',cat:'Curse',icon:charmI('rot'),desc:'Enemies take x1.05 damage per level.',val:L=>xs(Math.pow(1.05,L))+' damage taken by enemies'},
   haste:{name:'Quick Wick',cat:'Tempo',icon:charmI('haste'),desc:'Attack rate x1.045 per level.',val:L=>xs(Math.pow(1.045,L))+' attack rate'},
-  keen:{name:'Heron Eye',cat:'Precision',icon:charmI('keen'),desc:'+5% chance to crit. Crits start at double damage.',val:L=>Math.min(100,5+5*L)+'% crit chance',max:19},
+  keen:{name:'Heron Eye',cat:'Precision',icon:charmI('keen'),desc:'+5% chance to crit. Crits start at double damage. Past 100%, the extra becomes crit damage.',val:L=>L>19?'100% crit chance, +'+(5*(L-19))+'% crit damage':(5+5*L)+'% crit chance'},
   barb:{name:'Barbed Tip',cat:'Precision',icon:charmI('barb'),desc:'Crit damage x1.08 per level.',val:L=>xs(2*Math.pow(1.08,L))+' crit damage'},
   reach:{name:'Wide Glow',cat:'Reach',icon:charmI('reach'),desc:'Areas and ranges +8%.',val:L=>pct(.08*L)+' area'},
   vigor:{name:'Marsh Bread',cat:'Body',icon:charmI('vigor'),desc:'Max health x1.12 per level.',val:L=>xs(Math.pow(1.12,L))+' max health'},
@@ -122,7 +122,7 @@ function recalc(){
   p.spd=62*(1+.3*Math.log(1+.25*lv('stride')))*((h.spd||1)+(h.grow==='speed'?.02*Math.min(hr,24):0));
   p.pick=38*(1+.25*lv('lure'))*(h.grow==='speed'?1+.08*hr:1);
   p.armor=Math.pow(.93,lv('plate'));
-  p.crit=Math.min(1,.05+.05*lv('keen'));p.critMul=2*Math.pow(1.08,lv('barb'));
+  {const c=.05+.05*lv('keen');p.crit=Math.min(1,c);p.critMul=2*Math.pow(1.08,lv('barb'))*(1+Math.max(0,c-1));}
   p.dread=G.dread+lv('candle');
   p.xpMul=(1+.11*lv('wisdom'))*Math.pow(1.07,p.dread);
   p.goldMul=(1+.15*lv('greed'))*Math.pow(1.15,p.dread);
@@ -159,7 +159,7 @@ function drop(k,x,y,v){x=clamp(x,-B+8,B-8);y=clamp(y,-B+8,B-8);G.pk.push({k:k,x:
 function kill(e){
   e.dead=true;G.kills++;sfx('kill');puff(e.x,e.y,'#d4e3cf',e.elite||e.boss?14:4);
   if(window.LFC)LFC.onKill(e);
-  if(e.boss&&!G.flood){G.flood=5;G.floodT=G.t+1.5;toast('The marsh boils over');sfx('boss');}
+  if(e.boss&&!(G.flood>0)){G.flood=5;G.floodN=(G.floodN||0)+1;G.floodT=G.t+1.5;toast('The marsh boils over');sfx('boss');}
   if(G.gemCount>260){for(let i=0;i<8;i++){const g=G.pk[R()*G.pk.length|0];if(g&&g.k==='gem'&&!g.dead){g.v+=e.xp;break;}}}
   else{drop('gem',e.x,e.y,e.xp);G.gemCount++;}
   if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('boom');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
@@ -185,6 +185,7 @@ function mkEnemy(type,x,y,mods){
   if(e.elite||e.boss){e.hp*=Math.sqrt(W);e.spd*=Math.min(1.5,1+.04*Math.max(0,m-8));}
   if(e.elite){e.hp=Math.max(e.hp*8,240*hpMul*Math.sqrt(W)*(1+.6*G.bosses));e.sc=2;e.r*=1.8;e.xp*=25;e.dmg*=1.8;}
   if(e.boss&&!G.bosses){e.hp*=.6;e.dmg*=.7;} // the first boss of a run is gentler, so new players get past it
+  if(e.boss){const i=G.bosses,j=Math.min(i,3);e.hp*=[1,1.2,8,16][j]*(i>3?Math.pow(2,i-3):1);e.dmg*=[1,1.2,1.6,2.2][j]*(i>3?Math.min(1.8,Math.pow(1.2,i-3)):1);e.pace=[1,.83,.7,.6][j];}
   if(e.boss){e.hp*=3*(1+.6*G.bosses);e.sc=3;e.sa=0;e.sT=0;e.vl=0;e.tm=2;}
   e.mhp=e.hp;G.en.push(e);return e;
 }
@@ -193,7 +194,7 @@ function pickType(){const m=G.t/60;let tot=0;const c=[];for(const k in ET){const
   let r=R()*tot;for(const[k,w]of c){r-=w;if(r<=0)return k;}return'mud';}
 function spawner(dt){
   if(G.flood>0&&G.t>=G.floodT){ // after the first boss falls: five rings of weak, gem-rich enemies
-    G.flood--;G.floodT=G.t+2.5;const n=48,a0=R()*TAU,r=viewR()+12+G.flood*6;for(let i=0;i<n;i++){const e=mkEnemy(R()<.5?'mud':'gnat',G.p.x+Math.cos(a0+i/n*TAU)*r,G.p.y+Math.sin(a0+i/n*TAU)*r);e.hp*=.4;e.mhp=e.hp;e.xp*=3;}if(!G.flood)G.flood=-1;}
+    G.flood--;G.floodT=G.t+2.5;const n=Math.min(90,36+12*G.floodN),a0=R()*TAU,r=viewR()+12+G.flood*6;for(let i=0;i<n;i++){const e=mkEnemy(G.floodN>1?pickType():R()<.5?'mud':'gnat',G.p.x+Math.cos(a0+i/n*TAU)*r,G.p.y+Math.sin(a0+i/n*TAU)*r);e.hp*=.4;e.mhp=e.hp;e.xp*=3;}}
   const m=G.t/60,rate=Math.min(110,(1.6+m*2.2+.06*m*m)*1.1*Math.pow(1.08,G.p.dread||0)),cap=Math.min(650,70+m*30);
   G.spawnAcc+=dt*rate;
   while(G.spawnAcc>=1){G.spawnAcc-=1;if(G.en.length<cap){const[x,y]=ringPos(),ty=pickType();if(!G.met[ty]){G.met[ty]=1;if(INTRO[ty])toast(INTRO[ty]);}mkEnemy(ty,x,y);}}
@@ -563,7 +564,7 @@ function openShop(l){
   if(FAST)return;
   if(!l.stock||(G.t>=l.restock&&!MERCH[l.kind].once)){l.stock=rollStock(l);l.restock=G.t+120;}
   shopLm=l;state='shop';for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;
-  $('shoptitle').textContent=MERCH[l.kind].name;$('shopsub').textContent=MERCH[l.kind].line+' You may buy one thing.'+(MERCH[l.kind].once?' One stock only.':' New stock every two minutes.');
+  $('shoptitle').textContent=MERCH[l.kind].name;$('shopsub').textContent=MERCH[l.kind].line+' You may buy one thing, then they move on.';
   renderShop();$('merchant').classList.remove('hidden');
 }
 function renderShop(){const el=$('shopcards');el.textContent='';shopLm.stock.forEach((c,i)=>el.append(cardEl(c,i,'shop')));$('shopgold').textContent=fmt(Math.floor(G.gold));}
@@ -572,7 +573,7 @@ function buy(i){
   if(c.t==='w'&&!G.wp.find(w=>w.id===c.id)&&G.wp.length>=6)return;
   G.gold-=c.price;c.sold=true;sfx('coin');
   if(c.t==='i'){G.p.hp=Math.min(G.p.mhp,G.p.hp+G.p.mhp*.5);}else applyCard(c);
-  renderShop();
+  {const l=shopLm,i=G.lm.indexOf(l);closeShop();if(i>=0)G.lm.splice(i,1);puff(l.x,l.y,'#f4b740',14);toast('The merchant packs up and leaves');}
 }
 function closeShop(){if(state!=='shop')return;$('merchant').classList.add('hidden');state='play';lastT=0;}
 function applyCard(c){
