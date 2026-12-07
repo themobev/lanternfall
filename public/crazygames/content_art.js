@@ -11,7 +11,11 @@
 function pWidow(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,atk=f===4,a=f/4*TAU,b=atk?-1.3:[0,.35,0,-.35][f&3],tl=atk?-.5:0;P.oy+=2;
   const leg=(i,far)=>{const sx=[-1,-.42,.42,1][i],hx=-1.4+i*1.5+(far?.7:0),ph=atk?0:Math.sin(a+i*2.1+(far?Math.PI:0)),up=atk&&i>=2,
       kx=hx+sx*5.6+(up?2:0),ky=(up?-7.6:-6+Math.abs(sx)*2.6)+b*.5+(far?.9:0),fx=up?kx+3.2+(i-2)*1.2:hx+sx*8.4+ph*1.1+(far?.6:0),fy=up?-5+(i-2)*2.6:8.2-Math.max(0,-ph)*.0-(ph>0?ph*1.2:0);
-    P.l(hx,1.6+b,kx,ky,far?1.1:1.4,c.r,far?1:2,.9);P.l(kx,ky,fx,fy,far?.8:1,c.r,far?1:3,.35);P.dot(kx,ky,1.3,1.3,c.y,far?1:2);if(!up)P.l(fx,fy,fx+sx*1.3,fy+.5,.5,c.r,far?1:2,.25);if(up)P.l(fx,fy,fx+1.2,fy+.9,.5,c.y,4,.2);};
+    /* each leg is two bowed reeds: the thigh arches up to a round knee that works as she walks, the shin bends out and tapers to a point */
+    const KX=kx+ph*.5,KY=ky-ph*.7,t=far?1:2,mx=(hx+KX)/2,sg=sx<0?-1:1;
+    cCurve(P,hx,1.6+b,mx-sg*.6,KY-1.2+(1.6+b-KY)*.25,KX,KY,far?1:1.25,far?.8:1,c.r,t,6);
+    cCurve(P,KX,KY,(KX+fx)/2+sg*(up?.4:.9),(KY+fy)/2-(up?1.2:.4),fx,fy,far?.8:1,.3,c.r,far?1:3,7);
+    P.e(KX,KY,.8,.8,c.y,far?1:2);if(!up)P.l(fx,fy,fx+sx*1.3,fy+.4,.45,c.r,t,.2);if(up)P.l(fx,fy,fx+1.2,fy+.9,.5,c.y,4,.2);};
   P.part(()=>{for(let i=0;i<4;i++)leg(i,1);});
   /* abdomen: a woven reed basket with cattails growing out of it */
   P.part(()=>{for(const[x,l]of[[-7.4,4],[-5,5.4],[-2.6,3.8]]){P.l(x,-1.5+b,x-.6+tl,-1.5-l+b,.55,c.g,1);P.l(x-.6+tl,-1.2-l+b,x-.7+tl,-3.4-l+b,1.25,rg?c.e:c.y,rg?2:1);}});
@@ -109,6 +113,41 @@ function pBell(P,c,f,s){const rg=s.def._rg,ri=s.def._ri,toll=f===4,cast=f===5,a=
   P.part(()=>{const hx_=cast?9:8.2,hy_=cast?-4.6:4.4+b+sn;if(cast)P.l(5.6,-.4+b,hx_,hy_,2.6,c.s);else P.l(6.2,-.2+b,hx_,hy_-1,2.6,c.s);P.e(hx_,hy_,1.7,1.6,c.d);P.clip(()=>{P.dot(hx_-.5,hy_+.6,.3,1.2,c.d,0);P.dot(hx_+.4,hy_+.6,.3,1.2,c.d,0);});});
   if(rg||ri||toll)P.halo(ri?[200,230,255]:rg?[255,90,74]:[127,214,232],toll&&!rg?[40,18]:[60,26]);
 }
+/* ---------- The First Bearer: 20 x 20 box. Frames 0-3 walk, 4 lantern raised (every cast). ----------
+   The one who carried the lantern before you: tall, stooped, a long ash-grey road cloak worn to tatters, the lampwright's hat
+   gone soft and tall, no face under the brim. Three looks, one per phase of the fight:
+   plain   the lantern is dead: cracked dark glass, pale eyes
+   _ph     he lifts it and it burns with the Hush's teal: flame out of the top, teal eyes, lit seams down the cloak
+   _rg     the Hush speaks through him: violet, the hat burnt off to a crown of flame, the hem coming apart */
+function pKeeper(P,c,f,s){const rg=s.def._rg,lt=s.def._ph||rg,cast=f>=4,a=cast?0:f/4*TAU,sn=Math.sin(a),b=cast?-.6:-Math.abs(sn)*.5,sw=cast?.6:Math.sin(a-.9)*.6,G=rg?c.v:c.g,
+    py=cast?-1.1:0,px=cast?.6:0,lx=7.9+px+(cast?0:sw*.4),ly=-5.2+b+py;P.oy+=1;
+  /* boots under the hem */
+  P.part(()=>{P.dot(-1.6-sn*1.3,7.6-Math.max(0,sn)*.8,2.4,1,c.K,0);P.dot(1.6+sn*1.3,7.6-Math.max(0,-sn)*.8,2.4,1,c.K,0);});
+  /* the cloak: one long shape from the shoulders to a torn hem */
+  P.part(()=>{const h=rg?1.6:0,q=[-2.6,-4+b,-5.2-sw,3+b];
+    for(const[x,y]of[[-6.4,6.6+h],[-5,5.2],[-4.2,7.4+h],[-2.8,5.8],[-1.6,7.6+h],[-.2,6],[1,7.4+h],[2.2,5.8],[3.2,6.8+h*.6]])q.push(x-sw*(x<0?1:.3),y);
+    q.push(3.4,1+b,2.6,-3.6+b);P.p(q,c.c,2);
+    P.clip(()=>{P.p([-2.6,-4+b,-5.2-sw,3+b,-6.4-sw,8,-3.4-sw*.6,8,-1.6,-1+b],c.c,1);P.p([1.2,-3+b,3.4,1+b,3.4,8,1.6,8],c.c,3);
+      P.l(-.4,-1+b,-1.4-sw*.4,7,.4,c.K,2);P.l(1.2,0+b,1.2,6.4,.35,c.K,2);
+      /* the bearer's strap and its buckle, the one pale thing he still wears */
+      P.l(-2.6,-2.6+b,2.8,1.4+b,.8,c.s,lt?1:2);P.dot(.9,-.1+b,1,1,c.s,4);
+      if(lt){P.l(-3.2-sw*.6,2+b,-3.8-sw,6.4,.4,G,3);P.l(.2,2.4+b,-.2,6.6,.4,G,2);P.l(2.4,1.6+b,2.6,5.6,.35,G,3);}
+      if(rg){P.l(-1.6,-3+b,-2.4,.6+b,.4,G,4);P.l(2,-2.2+b,1.6,.4+b,.35,G,3);}});});
+  /* pole and lantern */
+  P.part(()=>{P.l(5,7.6,5.8+px,-7.1+b+py,.8,c.w,2);P.l(5.8+px,-7.1+b+py,lx,-7.5+b+py,.7,c.w,3);P.dot(lx,-6.5+b+py,.4,1.4,c.d,2);});
+  P.part(()=>{P.r(lx-1.5,ly-.6,lx+1.5,ly,c.d,2,.2);P.r(lx-1.3,ly,lx+1.3,ly+3.4,c.d,1,.3);P.r(lx-1.6,ly+3.2,lx+1.6,ly+3.9,c.d,2,.2);
+    P.clip(()=>{if(lt){P.r(lx-.8,ly+.5,lx+.8,ly+2.9,G,2);P.r(lx-.4,ly+1,lx+.4,ly+2.9,G,4);P.dot(lx,ly+2.2,.5,.9,WR,0);}
+      else{P.r(lx-.8,ly+.5,lx+.8,ly+2.9,c.K,0);P.l(lx-.7,ly+2.6,lx+.5,ly+.7,.25,c.s,1);P.l(lx,ly+1.6,lx+.7,ly+2.2,.25,c.s,1);}});});
+  if(lt)P.part(()=>{cFlame(P,lx,ly-.4,rg?3+(f&1)*.5:2.2+(f&1)*.4,rg?1.4:1,f*2.1,G,G);},G[0]);
+  /* the arm that holds it */
+  P.part(()=>{P.l(1.8,-2.4+b,5+px,-1.2+b+py*1.2,1.9,c.c,undefined,1.5);P.e(5.5+px,-1.1+b+py*1.2,1,1,c.s,2);});
+  /* head: no face, two lights */
+  P.part(()=>{P.e(.6,-5+b,3,2.9,c.K);P.clip(()=>{P.e(1.4,-4.7+b,2.4,2.1,c.f,2);
+    for(const x of[1.1,2.8]){P.dot(x,-4.7+b,rg?.9:.8,rg?1.9:1.1,lt?G:c.e,lt?4:3);P.dot(x,-4.9+b,.35,rg?.9:.35,WR,0);}});});
+  if(rg)P.part(()=>{cFlame(P,-1.6,-6.4+b,2.6+(f&1)*.6,1.2,f*1.7,G,G);cFlame(P,2.6,-6.4+b,2.2+((f>>1)&1)*.6,1.1,f*2.3+1,G,G);cFlame(P,.5,-6.6+b,3.6+(f&1)*.5,1.7,f*1.3+2,G,G);},G[0]);
+  else P.part(()=>{P.p([-2.4,-6.6+b,-1.6,-8.9+b,-4-sw*.5,-10+b,-.6,-9.8+b,2,-8.6+b,3.4,-6.2+b],c.h,2);P.l(-4.4,-6.4+b,5.2,-5.6+b,1.2,c.h,1);
+    P.clip(()=>{P.p([-2.4,-6.6+b,-1.6,-8.9+b,-.8,-8.6+b,-1.2,-6.6+b],c.h,3);P.l(-2.6,-7.3+b,3.4,-6.7+b,.6,c.s,lt?1:2);if(lt)P.dot(.6,-7+b,.7,.7,G,3);});});
+}
 /* ---------- The Marked Champion: 16 x 16 box, shown at elite scale. Frame 4: fists up before the slam. ---------- */
 function pChamp(P,c,f,s){const slam=f===4,a=f/4*TAU,sw=f<4?Math.sin(a):0,b=slam?-.8:-Math.abs(sw)*.5;
   P.part(()=>{P.l(-2.2,4,-2.2-sw,6.4,2.6,c.R);P.l(2.2,4,2.2+sw,6.4,2.6,c.R);P.dot(-1.8-sw,7,3,1,c.R,0);P.dot(2.6+sw,7,3,1,c.R,0);});
@@ -131,7 +170,12 @@ const brick=(P,x0,y0,x1,y1,m,st,rw)=>{for(let y=y0,k=0;y<y1;y+=rw,k++){P.r(x0,y,
 function pBeacon(P,c,f){const lit=f>0;
   P.part(()=>{P.r(-6.4,11.4,6.4,14.2,c.s,undefined,.7);P.r(-4.8,9,4.8,11.8,c.s,undefined,.6);
     P.clip(()=>{P.r(-7,11.4,7,11.8,c.s,0);P.e(-4,13.6,2.6,.9,c.g,1);P.e(4.6,12,1.6,.6,c.g,2);P.dot(-2,10,.3,1.6,c.s,0);P.dot(2.4,12.6,.3,1.4,c.s,0);});});
-  P.part(()=>{P.r(-2.6,-2.6,2.6,9.2,c.s);P.clip(()=>{brick(P,-2.6,-2.6,2.6,9.2,c.s,2.6,2.2);P.r(-2.6,-2.6,-1.7,9.2,c.s,3);P.e(-1.6,8.4,1.8,1.4,c.g,2);P.e(1.8,3,1,1.6,c.g,1);});});
+  /* the pillar is whitewashed with one red band, like the lighthouse it answers to: pale enough to find in the dark without any glow */
+  P.part(()=>{P.p([-4,9.2,-3,-2.6,3,-2.6,4,9.2],c.W,2);
+    P.clip(()=>{P.p([-4,9.2,-3,-2.6,-1.7,-2.6,-2.5,9.2],c.W,3);P.p([1.5,-2.6,3,-2.6,4,9.2,2.2,9.2],c.W,1);
+      P.r(-4,1,4,3.6,c.R,2);P.r(-4,1,-2.1,3.6,c.R,3);P.r(1.8,1,4,3.6,c.R,1);
+      for(const[x,y]of[[-.6,-1],[1,5.6],[-1.4,6.8],[.4,-.2]])P.dot(x,y,1.3,.3,c.W,1);
+      P.e(-2,8.6,1.9,1.3,c.g,2);P.e(2.4,7.4,1,1.5,c.g,1);});});
   /* iron bowl on three brackets */
   P.part(()=>{P.l(-2.4,-1,-4.6,-3.6,.8,c.i,1);P.l(2.4,-1,4.6,-3.6,.8,c.i,1);P.r(-3,-3,3,-2,c.i,1,.3);});
   P.part(()=>{P.fn(-6.2,-6.6,6.2,-2.4,(x,y)=>{const u=x/5.8,v=(y+6.4)/3.8;return v>=0&&u*u+v*v<1?c.i[u<-.5?3:u<.25?2:1]:0;});
@@ -247,27 +291,31 @@ const RELP={
     P.dot(3.6,3.8,.6,.6,c.q,3);P.dot(-3.8,3.4,.5,.5,c.q,4);},
   lens(P,c){P.part(()=>{P.e(0,0,4.4,4.4,c.b);P.clip(()=>{P.e(0,0,3.5,3.5,c.g,2);P.e(-.8,-.9,2.2,2,c.g,3);P.e(-1.5,-1.6,.9,.7,c.g,4);
       P.l(.4,-.4,3.4,-2.6,.4,WR,0);P.l(.4,-.4,-2.6,2.2,.4,WR,0);P.l(.4,-.4,2.4,2.8,.4,WR,0);P.l(-1.2,1,-1,3.2,.35,WR,0);P.l(.4,-.4,-.6,-3.2,.35,c.g,0);});});},
-  cold(P,c){P.part(()=>{P.l(-1.4,-3.6,0,-4.6,.6,c.d,3);P.l(0,-4.6,1.4,-3.6,.6,c.d,3);P.r(-2.6,-3.6,2.6,-2.6,c.d,2,.3);P.r(-2.3,-2.7,2.3,3.4,c.q,0);P.r(-3,3.2,3,4.5,c.d,2,.4);P.clip(()=>{P.r(-2.3,-2.7,-1.8,3.4,c.d,3);P.r(1.8,-2.7,2.3,3.4,c.d,1);});});
-    cFlame(P,0,3,5,1.5,1,c.q,c.q);P.dot(0,2,.5,.8,WR,0);P.halo([110,160,255],[70,30]);},
+  /* Cold Lamp: a hanging lamp under a wide cone shade, so it cannot be mistaken for the Glass Lantern's box */
+  cold(P,c){P.part(()=>{P.l(0,-4.8,0,-3.4,.5,c.d,3);P.p([-4.4,-.2,-.9,-3.6,.9,-3.6,4.4,-.2],c.d,2);P.clip(()=>{P.p([-4.4,-.2,-.9,-3.6,-.1,-3.6,-2.2,-.2],c.d,3);P.r(-4.6,-.9,4.6,-.2,c.d,1);});});
+    P.part(()=>{P.r(-2.2,3.6,2.2,4.5,c.d,2,.4);});
+    P.part(()=>{cFlame(P,0,3.7,3.8,1.5,1,c.q,c.q);P.dot(0,2.7,.5,.9,WR,0);},c.q[0]);},
   iron(P,c){P.part(()=>{P.fn(-4.6,-4.2,4.6,4.4,heartFn(c.i,0,.3,3.5));P.clip(()=>{P.e(2,2,1.3,1,c.r,2);P.e(-2.6,.4,.9,1.1,c.r,3);P.dot(1.8,-1.6,.9,.6,c.r,2);P.l(0,-1.4,.3,3.4,.4,c.i,0);for(const[x,y]of[[-2.2,-1.8],[2.4,-.4],[-.9,2.4]])P.dot(x,y,.6,.6,c.i,4);});});},
   miser(P,c){P.part(()=>{P.r(-.4,-3.6,.4,3.4,c.y,2);P.r(-2.2,3.2,2.2,4.4,c.y,1,.4);P.e(0,-3.8,.8,.8,c.y,3);P.l(-3.8,-3.4,3.8,-1.6,.7,c.y,3);});
     P.part(()=>{P.l(-3.8,-3.4,-3.8,-1.2,.3,c.y,1);P.l(3.8,-1.6,3.8,1,.3,c.y,1);P.fn(-5,-1.4,-2.4,.2,(x,y)=>{const u=(x+3.8)/1.5,v=(y+1.4)/1.5;return v>=0&&u*u+v*v<1?c.y[1]:0;});P.fn(2.3,.8,5,2.6,(x,y)=>{const u=(x-3.8)/1.5,v=(y-.9)/1.5;return v>=0&&u*u+v*v<1?c.y[1]:0;});});
     P.part(()=>{P.e(3.8,.3,1.25,1.05,c.w);P.dot(3.5,0,.4,.4,WR,0);});},
-  still(P,c){P.part(()=>{P.e(0,1,4.6,2.9,c.q,1);P.clip(()=>{P.e(0,1,3.4,2,c.q,3);P.e(0,1,2.7,1.5,c.q,1);P.e(0,1,1.5,.8,c.q,4);P.e(0,1,.8,.4,c.q,2);P.l(-3.6,2.6,-2,3.2,.3,c.q,3);});});
-    P.part(()=>{P.fn(-1,-4.6,1,-1.4,(x,y)=>{const t=(y+4.4)/2.8;if(t<0||t>1)return 0;const w=.85*(t>.6?Math.sqrt(1-((t-.6)/.4)*((t-.6)/.4)):t/.6);return Math.abs(x)>w?0:c.q[x<0?4:3];});},c.q[0]);},
+  still(P,c){P.part(()=>{P.e(0,2.7,4.7,1.8,c.q,1);P.clip(()=>{P.e(0,2.7,3.5,1.2,c.q,3);P.e(0,2.7,2.2,.7,c.q,1);P.e(0,2.7,.9,.3,c.q,4);});});
+    P.part(()=>{P.fn(-1.7,-4.9,1.7,.2,(x,y)=>{const t=(y+4.7)/4.6;if(t<0||t>1)return 0;const w=1.5*(t>.6?Math.sqrt(1-((t-.6)/.4)*((t-.6)/.4)):t/.6);return Math.abs(x)>w?0:c.q[x<0?4:3];});},c.q[0]);},
   spurs(P,c){P.part(()=>{P.p([-3.8,-4.2,-.2,-4.2,.2,.6,3.2,1.8,3.8,3.4,-3.8,3.4],c.r,2);P.clip(()=>{P.p([-3.8,-4.2,-2.2,-4.2,-2,3.4,-3.8,3.4],c.r,3);P.r(-4,2.6,4,3.4,c.r,0);P.r(-4,-4.2,.4,-3.4,c.r,1);});});
     P.part(()=>{P.l(-3.6,1,-.2,1,.7,c.s,3);for(let k=0;k<6;k++){const a=k/6*TAU+.2;P.l(-4,1,-4+Math.cos(a)*0,1,.1,c.s,3);}});
     P.part(()=>{for(let k=0;k<6;k++){const a=k/6*TAU+.3;P.l(-3.6,3.6,-3.6+Math.cos(a)*1.5,3.6+Math.sin(a)*1.5,.6,c.y,3,.2);}P.e(-3.6,3.6,.6,.6,c.y,4);P.l(-3.6,1.4,-3.6,3,.5,c.y,2);});},
   glass(P,c){P.part(()=>{P.l(-1.2,-3.8,0,-4.7,.5,c.g,3);P.l(0,-4.7,1.2,-3.8,.5,c.g,3);P.r(-2.4,-3.8,2.4,-3,c.g,3,.3);P.r(-2.8,-3,2.8,3.4,c.g,1,.9);P.r(-2.6,3.2,2.6,4.4,c.g,3,.4);
       P.clip(()=>{P.r(-2.2,-2.5,2.2,3,c.g,0,.6);P.r(-2.2,-2.5,-1.5,3,c.g,2);P.l(-1.6,-2,-.4,-.4,.3,c.g,4);P.l(1.8,1.4,1.2,2.6,.3,c.g,3);});});
-    cFlame(P,.2,2.8,3.8,1.2,1,c.o,c.y);P.halo([182,255,240],[60,24]);},
+    cFlame(P,.2,2.8,3.8,1.2,1,c.o,c.y);},
   flame(P,c){cFlame(P,0,4.4,8.8,3.4,.6,c.p,c.p);P.ol(c.p[0]);cFlame(P,.1,4,4.4,1.5,2,c.y,c.y);P.dot(.1,3.2,.6,.9,WR,0);P.halo([255,122,168],[70,30]);},
   thorn(P,c){P.part(()=>{for(const[x,y,dx,dy]of[[-3,-1,-1.2,-2],[-1,-2.6,-.4,-2.2],[1.2,-2.6,.5,-2.2],[3.2,-1,1.3,-1.9]])P.p([x-.8,y+.6,x+dx,y+dy,x+.8,y+.6],c.w,3);});
     P.part(()=>{P.fn(-4.8,-2.6,4.8,2.6,(x,y)=>{const u=x/4.6,v=(y-2.4)/4.6;return v<=0&&u*u+v*v<1?c.n[shd(u,v,.5)]:0;});
       P.clip(()=>{for(const[x,y]of[[-2.4,0],[0,-1],[2.4,0],[-1.2,1.6],[1.2,1.6]]){P.e(x,y,1.05,.8,c.n,1);P.e(x-.1,y-.1,.75,.5,c.n,3);}P.r(-5,1.8,5,2.6,c.n,0);});});
     P.part(()=>{P.r(-4.4,2.4,4.4,3.4,c.w,1,.4);P.e(-2.6,3.6,.9,.6,c.n,1);P.e(2.6,3.6,.9,.6,c.n,1);});},
-  thread(P,c){P.part(()=>{P.r(-3.4,-4.4,3.4,-3,c.o,3,.4);P.r(-3.4,3,3.4,4.4,c.o,1,.4);P.r(-2.4,-3,2.4,3,c.u);P.clip(()=>{for(let y=-2.6;y<3;y+=1.1)P.l(-2.6,y+.5,2.6,y,.3,c.u,0);P.r(-2.4,-3,-1.5,3,c.u,4);});});
-    P.part(()=>{cCurve(P,2.4,1.6,4.6,1.2,3.8,-1.6,.5,.4,c.u,3,5);},c.u[0]);},
+  /* Widow's Thread: a waisted spool with a needle through it */
+  thread(P,c){P.part(()=>{P.r(-2,-3,2,3,c.u);P.clip(()=>{for(let y=-2.6;y<3;y+=1.1)P.l(-2.2,y+.5,2.2,y,.3,c.u,0);P.r(-2,-3,-1.2,3,c.u,4);});});
+    P.part(()=>{P.r(-3.8,-4.5,3.8,-3,c.o,3,.5);P.r(-3.8,3,3.8,4.5,c.o,1,.5);});
+    P.part(()=>{P.l(-4.4,3.4,4.5,-3.6,.6,c.s,3,.25);P.dot(-3.9,3,.4,.4,c.d,0);});},
   close(P,c){cFlame(P,.2,1.2,5.8,2,1.4,c.o,c.y);P.ol(c.o[0]);
     P.part(()=>{P.fn(-4.6,0,4.8,4.6,(x,y)=>{const u=(x-.1)/4.4,v=(y-.6)/3.8,d=u*u+v*v;return v>0&&d<1&&d>.34?c.f[x<-1?3:x<2?2:1]:0;});P.l(-4,.8,-4.2,-.6,1.2,c.f,3);P.l(4.2,.8,4.5,-.4,1.1,c.f,1);P.l(1.4,4,2.8,4.6,1.3,c.f,1);});},
   lone(P,c){P.part(()=>{P.r(-1.1,-.6,1.1,4.6,c.w,undefined,.4);P.clip(()=>{P.dot(-.6,1.6,.4,3,WR,0);P.e(.9,.2,.6,1,c.w,1);});});P.dot(0,-1,.35,.9,KR,0);
@@ -318,15 +366,15 @@ const charmI=k=>psp(10,10,CHP[k],CHC);
 /* a boss: four cycle frames + ex state frames, in four sets (see the top of this file) */
 function bossSet(w,h,p,def,risen,ex,fps){const mk=(d,o)=>{const a=anim(w,h,p,Object.assign({},d,o),4,ex);a.fps=fps;return a;},a=mk(def,{});a.rage=mk(def,{_rg:1});
   if(risen){a.risen=mk(risen,{_ri:1});a.risen.rage=mk(risen,{_ri:1,_rg:1});}return a;}
-const KEEPER={c:'#2c2c40',K:'#161622',f:'#06080c',e:'#fff3c4',b:'#1a1a24',l:'#3a4a52',w:'#3c3a44',d:'#1c1c26',g:'#63d6c1',_k:9};
+const KEEPER={c:'#5c6480',K:'#2c3046',h:'#3e3c50',f:'#0a0c14',e:'#fff3c4',s:'#c4c0a4',w:'#6c5a48',d:'#3a3e4c',g:'#63d6c1',v:'#a274ff'};
 const CSP={
   widow:bossSet(28,24,pWidow,{r:'#9a9a52',y:'#8a5a34',g:'#5d7a3a',d:'#3a2c40',e:'#ff5a4a'},{r:'#c9d2c0',y:'#6f8a8a',g:'#4a7a78',d:'#16323a',e:'#63f0d8'},1,6),
   tallow:bossSet(20,24,pTallow,{w:'#e8dcb0',m:'#2a1410',o:'#e2553e',y:'#f4b740'},{w:'#5c5a6c',m:'#0a0c14',o:'#3a6adf',y:'#9ad0ff'},1,4),
   heron:bossSet(26,28,pHeron,{b:'#8fa6c0',d:'#4f6484',w:'#dfe8f0',y:'#f4b740',l:'#c9a25a',e:'#e2553e'},{b:'#414a62',d:'#232a3c',w:'#8a96ac',y:'#d4dcd0',l:'#8a9a98',e:'#63f0d8'},4,6),
   bell:bossSet(22,22,pBell,{b:'#b8863a',s:'#6a5a4a',d:'#3a4046',g:'#12303a',e:'#63d6c1',v:'#4fae90'},{b:'#5f9a84',s:'#3f5a56',d:'#22302e',g:'#0c1c22',e:'#fff3c4',v:'#b8e0c8'},2,5),
-  keeper:bossSet(20,20,pHero,KEEPER,null,1,6),
+  keeper:bossSet(20,20,pKeeper,KEEPER,null,1,6),
   champ:anim(16,16,pChamp,{r:'#b83a26',R:'#7a2418',t:'#e8e0c8',e:'#ffb040'},4,1),
-  beacon:anim(16,30,pBeacon,{s:'#6a7d74',g:'#3d6a3a',i:'#3a4450',o:'#e2553e',y:'#f4b740'},5),
+  beacon:anim(16,30,pBeacon,{s:'#6a7d74',W:'#c9cdb8',R:'#a8483a',g:'#3d6a3a',i:'#3a4450',o:'#e2553e',y:'#f4b740'},5),
   shrine:[0,1,2,3].map(f=>psp(16,24,pShrine,[{p:'#5a4f7c',s:'#56606a',g:'#3d6a3a',w:'#b9b8a0',e:'#ff5a7a'},{p:'#7a5fc4',s:'#56606a',g:'#3d6a3a',w:'#e8e0c8',e:'#ff5a7a'},{p:'#59606a',s:'#4c565c',g:'#3d6a3a',w:'#8a8a7a',e:'#ff5a7a'}][f===3?2:f?1:0],f)),
   lair:anim(18,24,pLair,{o:'#6a4a2a',r:'#a8321e',w:'#d8d0b8',t:'#b9b8a0'},3),
   vault:anim(26,20,pVault,{s:'#5c6e68',g:'#3d6a3a',y:'#c9963a',i:'#2a3036',q:'#1f4a52'},2),
@@ -337,7 +385,7 @@ const CSP={
   burr:anim(8,8,pBurr,{r:'#8a7a3a',e:'#ff5a4a'},2),wax:anim(8,8,pWax,{w:'#f0e2b0',o:'#e2653e',y:'#ffd24a'},2),feather:anim(9,9,pFeather,{b:'#a8c0e0',e:'#ff5a4a'},16),
   bubble:anim(8,8,pBubble,{g:'#4fd0d0'},2),mote:anim(8,9,pMote,{v:'#8a5fd0'},2),
 };
-CSP.keeper.mid=anim(20,20,pHero,Object.assign({},KEEPER,{_ph:1}),4,1);CSP.keeper.mid.fps=6;CSP.champ.fps=6;
+CSP.keeper.mid=anim(20,20,pKeeper,Object.assign({},KEEPER,{_ph:1}),4,1);CSP.keeper.mid.fps=6;CSP.champ.fps=6;
 const CRI={};for(const k in RELP)CRI[k]=psp(10,10,RELP[k],RELC);
 CSP.seal=anim(10,10,pSeal,{y:'#f4b740',d:'#4a5a56'},2);
 

@@ -347,22 +347,36 @@ function pGazer(P,c,f){const ch=f===4,fi=f===5,a=f/4*TAU,b=f<4?[0,.4,.7,.4][f]:.
       P.dot(.1,b-1.9,.8,.8,WR,0);
       P.e(0,b-6.4,6,2.6,c.f);P.e(0,b+5.2,6,1.6,c.f,1);});});
 }
-/* the Bog Maw: painted on a 14-unit box, always shown at three times that. Frames 0-3 breathe, 4 roar (wind-up), 5 gape (charge and volleys). */
-function pMaw(P,c,f){const q=[0,.35,.7,.35][f&3],op=f===4?3:f===5?2.5:1.25+q*.7,b=f<4?q*.3:0,ang=f>=4;
-  P.part(()=>{P.e(-3.4,5.7,2.1,1.1,c.B);P.e(3.4,5.7,2.1,1.1,c.B);for(const x of[-4.6,-3.4,-2.2,2.2,3.4,4.6])P.dot(x,6.4,.4,.5,c.t,2);});
-  for(const sg of[-1,1])P.part(()=>{P.l(sg*4.4,.4+b,sg*6,3.2+b,2.1,c.B,undefined,1.7);for(let k=0;k<3;k++)P.l(sg*(5.5+k*.45),3.7+b,sg*(5.1+k*.75),4.9+b,.55,c.t,3,.25);});
-  P.part(()=>{for(let k=-3;k<=3;k++){const yy=-4.9+k*k*.22+b;P.p([k*1.5-.6,yy+.8,k*1.5+(k<0?-.3:k>0?.3:0),yy-1.5,k*1.5+.6,yy+.8],c.B,k&1?1:2);}});
-  P.part(()=>{P.e(0,.4+b,6,5.5,c.b);
-    P.clip(()=>{P.e(0,5+b,4.8,2.2,c.b,3);P.e(0,5.6+b,3.2,1.2,c.b,4);
-      for(const[x,y,r]of[[-4.3,-1.2,.5],[-3.5,-3.3,.4],[4.5,-.8,.5],[3.4,-3.6,.4],[0,-4.5,.5],[-5,1.2,.4],[5.1,1.6,.35],[-1.6,-4.1,.3],[1.9,-4.3,.3]]){P.e(x+.12,y+b+.12,r,r,c.b,0);P.e(x,y+b,r,r,c.b,4);}
-      P.e(0,1.9+b,4.9,op+.35,c.B,0);P.e(0,1.9+b,4.6,op,c.m,0);P.e(0,2.5+b,3,op*.62,c.g,1);P.e(-.4,2.9+b,1.6,op*.34,c.g,2);
-      for(let k=-3;k<=3;k++){const x=k*1.2,dy=op*Math.sqrt(Math.max(0,1-(x/4.6)*(x/4.6)));
-        P.p([x-.5,1.9+b-dy-.1,x+.5,1.9+b-dy-.1,x,1.9+b-dy+Math.min(1.4,op*.62)],c.t,k&1?2:3);}
-      for(let k=-3;k<3;k++){const x=k*1.2+.6,dy=op*Math.sqrt(Math.max(0,1-(x/4.6)*(x/4.6)));
-        P.p([x-.45,1.9+b+dy+.1,x+.45,1.9+b+dy+.1,x,1.9+b+dy-Math.min(1.1,op*.5)],c.t,2);}});});
-  for(const sg of[-1,1])P.part(()=>{P.e(sg*2.7,-2.7+b,1.55,1.45,c.b);
-    P.clip(()=>{P.e(sg*2.7,-2.6+b,1.1,1.05,ang?c.g:c.r,ang?3:undefined);P.dot(sg*2.7,-2.6+b,.34,1.5,c.m,0);P.dot(sg*2.7-.45,-3+b,.3,.3,WR,0);
-      P.p([sg*.9,-3.2+b+(ang?.5:0),sg*4.4,-4.6+b,sg*4.4,-3.6+b-(ang?.2:0),sg*.9,-2.9+b+(ang?.7:0)],c.B,0);});});
+/* the Bog Maw: painted on a 14-unit box, always shown at three times that. Frames 0-3 breathe, 4 roar (wind-up), 5 gape (charge and volleys).
+   The town well, grown teeth: a squat bog toad seen three-quarters on, facing right, that still carries the well on its back,
+   the mossy stone ring, the snapped winch post and a frayed end of rope. Pale throat, dark hide, one wide mouth. */
+function pMaw(P,c,f){const q=[0,.35,.7,.35][f&3],op=f===4?3.1:f===5?2.6:1+q*.55,b=f<4?q*.3:0,ang=f>=4,sw=f<4?[-.45,0,.45,0][f]:.9,my=2.3+b;
+  /* far legs */
+  P.part(()=>{P.e(-4.4,5.6,2.3,1.1,c.B);P.l(3.9,2.6+b,4.9,5.5,1.9,c.B,1,1.4);for(let k=0;k<3;k++){P.dot(-5.6+k*1,6.4,.4,.5,c.t,2);P.dot(4.4+k*.6,6.3,.35,.5,c.t,2);}});
+  /* the winch post, behind the body */
+  P.part(()=>{P.l(-5.3,-1+b,-5.6,-5.4+b,1,c.o,2,.8);P.l(-5.7,-5.3+b,-3,-5.8+b,.8,c.o,1,.6);P.l(-5.5,-3.8+b,-4.3,-5.5+b,.5,c.o,0);});
+  /* body */
+  P.part(()=>{P.e(-.6,1.3+b,6,4.8,c.b);
+    P.clip(()=>{P.e(2.2,5.4+b,4.6,2.6,c.w,2);P.e(2.6,6+b,3.2,1.5,c.w,3);P.e(-4,3.6+b,2.4,2.2,c.B,2);
+      for(const[x,y,r]of[[-5.2,-.4,.5],[-3.6,1.2,.38],[-5,2.6,.32],[4.9,-.2,.34]]){P.e(x+.12,y+b+.12,r,r,c.b,0);P.e(x,y+b,r,r,c.b,3);}
+      /* the mouth: lip, dark gullet, tongue, uneven teeth */
+      P.e(1.5,my,4.75,op+.4,c.B,0);P.e(1.5,my,4.4,op,c.m,1);P.e(1.9,my+op*.3,3,op*.62,c.g,1);P.e(1.6,my+op*.48,1.7,op*.36,c.g,2);
+      for(let k=-3;k<=3;k++){const x=1.5+k*1.2,u=(x-1.5)/4.4,dy=op*Math.sqrt(Math.max(0,1-u*u)),ln=Math.min(k&1?1:1.7,op*.7);
+        P.p([x-.5,my-dy-.1,x+.5,my-dy-.1,x+.1,my-dy+ln],c.t,k&1?2:3);}
+      for(let k=-2;k<=2;k++){const x=2.1+k*1.3,u=(x-1.5)/4.4,dy=op*Math.sqrt(Math.max(0,1-u*u)),ln=Math.min(k&1?1.3:.8,op*.5);
+        P.p([x-.45,my+dy+.1,x+.45,my+dy+.1,x,my+dy-ln],c.t,2);}});});
+  /* the well's stone ring, sunk into the back, and the frayed rope still hanging over it */
+  P.part(()=>{P.e(-3,-2.5+b,3.1,1.7,c.s);
+    P.clip(()=>{P.e(-3,-2.8+b,2.1,.85,c.m,0);P.e(-3.5,-2.6+b,1,.25,c.B,2);
+      for(const x of[-5,-3.6,-2.2,-.9])P.dot(x,-1.45+b,.3,.9,c.s,0);
+      P.e(-5,-1.6+b,1.2,.7,c.k,2);P.dot(-4.4,-1.2+b,.5,.8,c.k,2);P.e(-.6,-1.9+b,.8,.5,c.k,1);});});
+  P.part(()=>{P.l(-3.3,-5.75+b,-3.3+sw*.6,-4+b,.3,c.t,1);P.dot(-3.3+sw*.6,-3.9+b,.5,.5,c.t,2);},0);
+  /* eyes on raised mounds, the near one bigger */
+  for(const[x,y,r]of[[4.5,-1.5,1.25],[1.8,-2.3,1.55]])P.part(()=>{P.e(x,y+b,r,r*.95,c.b);
+    P.clip(()=>{P.e(x+.15,y+b+.1,r*.72,r*.7,ang?c.g:c.r,ang?3:undefined);P.dot(x+.25,y+b+.1,.34,r*1.05,c.m,0);P.dot(x-.3,y+b-.35,.3,.3,WR,0);
+      P.p([x-r-.3,y+b-r*(ang?.9:1.2),x+r+.3,y+b-r*(ang?.15:.75),x+r+.3,y+b-r-.4,x-r-.3,y+b-r-.4],c.B,ang?0:1);});});
+  /* near foreleg, planted */
+  P.part(()=>{P.l(-2.4,2.4+b,-2.8,5.2,2.3,c.b,undefined,1.9);P.e(-2.5,5.7,2,.9,c.b);for(let k=0;k<3;k++)P.dot(-3.4+k*1,6.4,.4,.5,c.t,3);});
 }
 
 /* ---------- painters: pickups, projectiles, props ---------- */
@@ -486,7 +500,7 @@ const SP={
   wisp:anim(10,14,pWisp,{w:'#7fd6e8',W:'#e6fbff',e:'#11222a',_keep:'e'},4),
   brute:anim(18,17,pBrute,{b:'#8a7258',B:'#5e4c36',r:'#ff5a4a',t:'#e8e0c8',_keep:'rt'},4),
   skit:anim(16,11,pSkit,{s:'#c9743a',r:'#fff3c4',_keep:'r'},4,2),
-  maw:anim(14,14,pMaw,{b:'#3f7a70',B:'#27504a',r:'#f4b740',t:'#fff3c4',m:'#1a0e14',g:'#c23a4a',_keep:'rtmg'},4,2),
+  maw:anim(14,14,pMaw,{b:'#3c726c',B:'#234844',w:'#b9b48a',r:'#f4b740',t:'#fff3c4',m:'#1a0e14',g:'#c23a4a',s:'#7f8c84',k:'#4f7d46',o:'#7a5a34',_keep:'rtmgsko'},4,2),
   toad:anim(13,11,pToad,{t:'#5a9a8a',T:'#9ac8b0',y:'#f4b740',m:'#1a2a26',_keep:'ym'},4,1),
   bloat:anim(13,13,pBloat,{o:'#d9703a',O:'#e2453a',y:'#fff3c4',e:'#0a0f0e',_keep:'ye'},4,2),
   eel:anim(17,9,pEel,{b:'#4a6ad0',B:'#9ab0ff'},4),
