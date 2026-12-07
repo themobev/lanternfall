@@ -755,12 +755,13 @@ $('autobtn2').addEventListener('click',()=>setAuto(!META.auto));
 
 /* ---------- input ---------- */
 const KM={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d'};
+const KB={dash:'Space',pause:'KeyP',mute:'KeyM'}; /* settings.js rewrites KM and KB from the player's saved bindings */
 addEventListener('keydown',e=>{
   if(KM[e.code]){keys[KM[e.code]]=true;if(state==='play')e.preventDefault();}
   if(e.repeat)return;
-  if(e.code==='Space'){e.preventDefault();dash();}
-  if(e.code==='Escape'||e.code==='KeyP'){if(state==='play')pause();else if(state==='pause')resume();}
-  if(e.code==='KeyM'){META.muted=!META.muted;save();}
+  if(e.code===KB.dash){e.preventDefault();dash();}
+  if(e.code==='Escape'||e.code===KB.pause){if(state==='play')pause();else if(state==='pause')resume();}
+  if(e.code===KB.mute){META.muted=!META.muted;save();}
   if(state==='levelup'){if(e.code==='Digit1'||e.code==='Numpad1')choose(0);else if(e.code==='Digit2'||e.code==='Numpad2')choose(1);else if(e.code==='Digit3'||e.code==='Numpad3')choose(2);else if(e.code==='KeyR')$('rerollbtn').click();}
   else if(state==='shop'){if(e.code==='Digit1')buy(0);else if(e.code==='Digit2')buy(1);else if(e.code==='Digit3')buy(2);else if(e.code==='Escape'||e.code==='Enter'){e.preventDefault();closeShop();}}
 });
@@ -788,21 +789,52 @@ resize();newGame();renderTitle();setAuto(!!META.auto);requestAnimationFrame(fram
 /* test hook: lets a script fast-forward a run */
 /* ---- leaderboard ----
    Everything goes through BOARD, so a platform leaderboard can replace the local one later
-   by swapping BOARD.submit and BOARD.top. For now it keeps this device's ten best runs. */
+   by swapping BOARD.submit and BOARD.top. For now it keeps this device's ten best runs,
+   and one row per calendar day for the daily run (see daily.js).
+   A run is {t:seconds, lv:level, k:kills, d:Dread, h:bearer, at:timestamp, ti:title id, dy:'YYYY-MM-DD' on a daily run, md:[modifier ids]}. */
 const lbNum=(v,max)=>{v=Number(v);return v>=0&&v<=max?Math.floor(v):0;};
 const lbClock=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const lbDay=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');return m?(+m[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m[2]-1]:'';};
 const BOARD={
-  async top(){return(Array.isArray(META.board)?META.board:[]).slice(0,10);},
-  async submit(run){const b=Array.isArray(META.board)?META.board:[];b.push(run);b.sort((x,y)=>y.t-x.t||y.lv-x.lv);META.board=b.slice(0,10);save();return META.board.indexOf(run);}
+  /* tab 'best': the ten best runs by time. tab 'daily': the best run of each day, newest day first. */
+  async top(tab){
+    if(tab==='daily'){const d=META.dy&&typeof META.dy==='object'?META.dy:{};return Object.keys(d).sort().reverse().slice(0,30).map(k=>Object.assign({dy:k},d[k]));}
+    return(Array.isArray(META.board)?META.board:[]).slice(0,10);},
+  /* returns the rank of the run (0 = best). A daily run only competes with the same day: 0 when it is that day's best, 1 otherwise. */
+  async submit(run){
+    if(run.dy){const d=META.dy&&typeof META.dy==='object'?META.dy:(META.dy={}),o=d[run.dy],n=((o&&o.n)|0)+1,better=!o||run.t>o.t||(run.t===o.t&&run.lv>o.lv);
+      if(better)d[run.dy]=run;d[run.dy].n=n;const ks=Object.keys(d).sort();while(ks.length>120)delete d[ks.shift()];save();return better?0:1;}
+    const b=Array.isArray(META.board)?META.board:[];b.push(run);b.sort((x,y)=>y.t-x.t||y.lv-x.lv);META.board=b.slice(0,10);save();return META.board.indexOf(run);},
+  /* ---------------------------------------------------------------------------------------------
+     STUB, not wired to anything: where a portal leaderboard will be fed once one exists.
+     PLATFORM (platform.js) has no score call today and the portal's own leaderboard is invite-only,
+     so this deliberately does nothing and resolves false. When PLATFORM gains a score method, call it
+     here with the run (time survived is the score; send daily runs to a per-day board keyed by run.dy)
+     and resolve true when the portal accepted it. BOARD.top can then merge or replace the local rows.
+     Nothing else in the game needs to change: lbSubmit() already calls this after every recorded run.
+     --------------------------------------------------------------------------------------------- */
+  async platformSubmit(run){return false;}
 };
+let lbTabNow='best';
+function lbTab(t){lbTabNow=t==='daily'?'daily':'best';return lbRender();}
 async function lbRender(){
-  const rows=await BOARD.top(),el=$('lb');el.textContent='';
-  rows.forEach((r,i)=>{for(const[c,v]of[['r',(i+1)+'.'],['n',(HEROES[lbNum(r.h,HEROES.length-1)]||HEROES[0]).name],['t',lbClock(lbNum(r.t,864000))],['x','level '+lbNum(r.lv,1e6)+(r.d?' · Dread '+lbNum(r.d,999):'')]]){const sp=document.createElement('span');sp.className=c;sp.textContent=v;el.append(sp);}});
-  $('lbnote').textContent=rows.length?'Your ten best runs on this device, ranked by time survived.':'No runs yet. Your best runs will be listed here.';
+  const daily=lbTabNow==='daily',rows=await BOARD.top(lbTabNow),el=$('lb');el.textContent='';el.classList.toggle('daily',daily);
+  const cell=(c,v)=>{const sp=document.createElement('span');sp.className=c;sp.textContent=v;el.append(sp);return sp;};
+  rows.forEach((r,i)=>{const hi=lbNum(r.h,HEROES.length-1),h=HEROES[hi]||HEROES[0],ti=window.LFF?LFF.titleName(r.ti):'',dr=lbNum(r.d,999);
+    cell('r',daily?lbDay(r.dy):(i+1)+'.');
+    const n=cell('n','');{const im=document.createElement('img');im.className='px';im.alt='';im.src=url((h.spr0||h.spr)[0]);const b=document.createElement('b');b.textContent=h.name;n.append(im,b);if(ti){const s=document.createElement('i');s.textContent=ti;n.append(s);}n.title=h.name+' the '+h.role+(ti?', '+ti:'');}
+    cell('t',lbClock(lbNum(r.t,864000)));cell('x','level '+lbNum(r.lv,1e6));
+    const dc=cell('d',dr?'Dread '+dr:'');if(daily&&window.LFD){dc.textContent=LFD.modNames(r.md)+(dr?'  Dread '+dr:'');dc.title=LFD.modText(r.md);}});
+  $('lbnote').textContent=daily?(rows.length?'Your best daily run of each day on this device, newest first.':'No daily runs yet. Each day you play is listed here.')
+    :rows.length?'Your ten best runs on this device, ranked by time survived.':'No runs yet. Your best runs will be listed here.';
+  for(const t of['best','daily']){const b=$('lbtab-'+t);if(b){b.classList.toggle('sel',t===lbTabNow);b.setAttribute('aria-pressed',t===lbTabNow);}}
 }
 async function lbSubmit(run){
-  if(window.__god||run.t<1)return;const i=await BOARD.submit(Object.assign({at:Date.now()},run));
-  $('orank').textContent=i<0?'':i===0?'Your best run so far.':'Number '+(i+1)+' of your ten best runs.';lbRender();
+  if(window.__god||run.t<1)return;
+  run.ti=(META.cos&&META.cos.t)||'';if(G.dy){run.dy=G.dy.date;run.md=G.dy.mods;}
+  const i=await BOARD.submit(Object.assign({at:Date.now()},run));
+  $('orank').textContent=run.dy?(i===0?'Your best daily run today.':'Not your best daily run today.'):i<0?'':i===0?'Your best run so far.':'Number '+(i+1)+' of your ten best runs.';
+  lbRender();BOARD.platformSubmit(run);
 }
 lbRender();
 window.__lf={get G(){return G;},get state(){return state;},keys:keys,start:start,choose:choose,update:update,fast:v=>{FAST=v;},cards:()=>cards,openShop:openShop,tune:(a,b,c)=>{HA=a;HB=b;if(c!==undefined)WK=c;}};
