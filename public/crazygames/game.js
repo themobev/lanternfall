@@ -414,7 +414,8 @@ function draw(){
   // burning pools
   // burning pools, newest first; once they cover a few screens the older ones keep only their flames
   const pudMax=6+Math.round(34*FXv);let flames=Math.round(40+110*FXv),area=(1+1.6*FXv)*CW*CH;
-  for(let zi=G.pud.length-1;zi>=Math.max(0,G.pud.length-pudMax);zi--){const z=G.pud[zi];if(Math.abs(z.x-p.x)>hw+z.r||Math.abs(z.y-p.y)>hh_+z.r)continue;
+  const NOFX=FXv<=.01; // the effects slider at zero hides every weapon visual: pools, orbs, shots, rings, lightning, sparks
+  if(!NOFX)for(let zi=G.pud.length-1;zi>=Math.max(0,G.pud.length-pudMax);zi--){const z=G.pud[zi];if(Math.abs(z.x-p.x)>hw+z.r||Math.abs(z.y-p.y)>hh_+z.r)continue;
     const al=Math.min(1,z.life),rp=Math.round(z.r*Z),zx=Math.round(z.x),zy=Math.round(z.y);
     if(area>0){area-=4*rp*rp;ctx.globalAlpha=al*(.35+.65*FXv);ctx.drawImage(poolFor(rp,0),Math.round(z.x*Z)-rp,Math.round(z.y*Z)-rp);}
     ctx.globalAlpha=al*fa;
@@ -453,9 +454,9 @@ function draw(){
   if(p.dashCd>0){const x=Math.round((p.x-7)*Z),y=Math.round((p.y+10)*Z)+Math.max(2,Math.round(Z))+2,w=Math.round(14*Z),h=Math.max(1,Math.round(Z*.5));ctx.fillStyle=K;ctx.fillRect(x-1,y-1,w+2,h+2);ctx.fillStyle='#63d6c1';ctx.fillRect(x,y,Math.ceil(w*(1-p.dashCd/p.dashMax)),h);}
   // halo moths
   ctx.globalAlpha=fa;
-  for(const w of G.wp)if(w.id==='halo'&&w.vis)for(let i=0;i<w.vis;i++){const a=w.ang+i/w.vis*TAU;ds(SP.orb.fr[REDUCED?1:((T*14+i)|0)&3],p.x+Math.cos(a)*w.rad,p.y+Math.sin(a)*w.rad,Math.sin(a)>0);}
+  if(!NOFX)for(const w of G.wp)if(w.id==='halo'&&w.vis)for(let i=0;i<w.vis;i++){const a=w.ang+i/w.vis*TAU;ds(SP.orb.fr[REDUCED?1:((T*14+i)|0)&3],p.x+Math.cos(a)*w.rad,p.y+Math.sin(a)*w.rad,Math.sin(a)>0);}
   // projectiles
-  for(const o of G.pr){if(Math.abs(o.x-p.x)>hw+10||Math.abs(o.y-p.y)>hh_+26)continue;
+  if(!NOFX)for(const o of G.pr){if(Math.abs(o.x-p.x)>hw+10||Math.abs(o.y-p.y)>hh_+26)continue;
     if(o.k==='bolt')ds(SP.ember.rot[Math.round(Math.atan2(o.vy,o.vx)/TAU*16)&15],o.x,o.y);
     else if(o.k==='fly')ds(SP.fly.fr[REDUCED?0:(T*16|0)&1],o.x,o.y,o.vx<0);
     else if(o.k==='glaive')ds(SP.glaive[REDUCED?0:(T*22|0)&7],o.x,o.y);
@@ -465,18 +466,18 @@ function draw(){
   if(window.LFC)LFC.draw(cx,cy);   /* strikes as they land, fire, bars and numbers: over the actors, under the fog and the dark */
   // effects
   let bolts=0,discs=0;const boltMax=4+Math.round(14*FXv);
-  for(const f of G.fx){
+  if(!NOFX)for(const f of G.fx){
     if(f.k==='swipe'){const u=1-f.life/.18,c=swipeFor(Math.round(f.r*Z),Math.round(f.a/TAU*32)&31);ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ctx.drawImage(c,Math.round(p.x*Z)+c._ox,Math.round(p.y*Z)+c._oy);ctx.globalAlpha=1;}
     else if(f.k==='ring'){const u=1-f.life/f.max,rr=f.r*(.35+.65*u);if(Math.abs(f.x-p.x)>hw+rr||Math.abs(f.y-p.y)>hh_+rr)continue;
       ctx.fillStyle=f.col;if(!REDUCED&&FXv>.05&&rr<140&&++discs<=8){ctx.globalAlpha=.16*(1-u)*FXv;disc(f.x,f.y,rr);}ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ring(f.x,f.y,rr,rr>12?2:1);ctx.globalAlpha=1;}
     else if(f.k==='bolt'){if(++bolts>boltMax||Math.abs(f.x-p.x)>hw+8)continue;const b=BOLTS[(Math.abs(f.z[0]*1e4)|0)%BOLTS.length];ctx.globalAlpha=(f.life>.07?1:.45)*fa;ctx.drawImage(b,Math.round(f.x*Z-b.width/2),Math.round(f.y*Z)-b.height);ctx.globalAlpha=1;
       ds(SP.spark[clamp((.16-f.life)/.04|0,0,3)],f.x,f.y);}
   }
-  {let lc='';const s1=Math.max(1,Math.round(Z*.6)),s2=Math.max(2,Math.round(Z*1.1));for(const q of G.pt){if(q.col!==lc){lc=q.col;ctx.fillStyle=lc;}const s=q.life>.15?s2:s1;ctx.fillRect(Math.round(q.x*Z),Math.round(q.y*Z),s,s);}}
-  vfxStep(rdt);vfxDraw();
+  if(!NOFX){let lc='';const s1=Math.max(1,Math.round(Z*.6)),s2=Math.max(2,Math.round(Z*1.1));for(const q of G.pt){if(q.col!==lc){lc=q.col;ctx.fillStyle=lc;}const s=q.life>.15?s2:s1;ctx.fillRect(Math.round(q.x*Z),Math.round(q.y*Z),s,s);}}
+  vfxStep(rdt);if(!NOFX)vfxDraw();
   // lantern glow, drifting fog
   if(FXv>.05){const g=GLOW.lamp,lx=p.x+(p.left?-7.5:7.5),fl=REDUCED?1:.86+.14*Math.sin(T*9)*Math.sin(T*23.7);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fl*Math.min(1,.4+FXv);ctx.drawImage(g,Math.round(lx*Z-g.width/2),Math.round((p.y-3)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
-  fogDraw(cx,cy,vx1,vy1,T,FXv);
+  if(!NOFX)fogDraw(cx,cy,vx1,vy1,T,FXv);
   ctx.setTransform(1,0,0,1,0,0);
   // darkness beyond the lantern
   ctx.drawImage(lightCv,0,0);
