@@ -141,7 +141,7 @@ function gridQ(x,y,r,cb){const x0=Math.floor((x-r)/CELL),x1=Math.floor((x+r)/CEL
 function nearest(k,maxD){const p=G.p,md=maxD*maxD,a=[];for(const e of G.en){if(e.dead)continue;const dx=e.x-p.x,dy=e.y-p.y,d=dx*dx+dy*dy;if(d<md){e._d=d;a.push(e);}}a.sort((u,v)=>u._d-v._d);if(a.length>k)a.length=k;return a;}
 
 /* ---------- combat helpers ---------- */
-function num(x,y,v,ci){if(FAST||(ci<2&&META.fx<.05))return null;const p=G.p,a=G.dn,cap=clamp(W*H/1400|0,26,70)*(ci<2?META.fx:1);
+function num(x,y,v,ci){if(FAST||(ci<2&&META.fx<.05))return null;const p=G.p,a=G.dn,cap=clamp(W*H/3000|0,12,32)*(ci<2?META.fx:1);
   if(a.length>(ci?cap*1.5:cap)||Math.abs(x-p.x)>W/2+8||Math.abs(y-p.y)>H/2+8)return null;
   x+=rnd(-2,2);for(let k=0;k<2;k++)for(let i=a.length-1;i>=0;i--){const o=a[i];if(Math.abs(o.y-y)<7&&Math.abs(o.x-x)<o.s.length*2+6){y=o.y-7;break;}}
   const n={x:x,y:y,v:v,s:fmt(v),ci:ci,life:.6,t0:G.t};a.push(n);return n;}
@@ -363,7 +363,7 @@ function dash(dx,dy){
 /* ---------- draw ---------- */
 /* Everything here is in art pixels: world units * Z (see the note at the top of art.js). ds(), ring(), disc() and wrect()
    take world units and convert; cx,cy are the world position of the top-left corner of the view. */
-let drawT=0,lastWalk=0,ACT=[],ACTP=[];
+let drawT=0,lastWalk=0,ACT=[],ACTP=[],heroS=null,heroW=false;
 function enemyFrame(e,T){
   if(e.cai)return LFC.frame(e,T);
   const fr=e.fr,c=fr.cyc||fr.length,ty=e.type;let i=((T*(fr.fps||5)+e.ph*3)|0)%c;
@@ -412,13 +412,13 @@ function draw(){
       ctx.globalAlpha=1;}}
   // burning pools
   // burning pools, newest first; once they cover a few screens the older ones keep only their flames
-  const pudMax=6+Math.round(34*FXv);let flames=Math.round(40+110*FXv),area=(1+1.6*FXv)*CW*CH;
+  const pudMax=6+Math.round(34*FXv);let flames=Math.round(16+44*FXv),area=(.4+.8*FXv)*CW*CH;
   const NOFX=FXv<=.01; // the effects slider at zero hides every weapon visual: pools, orbs, shots, rings, lightning, sparks
   if(!NOFX)for(let zi=G.pud.length-1;zi>=Math.max(0,G.pud.length-pudMax);zi--){const z=G.pud[zi];if(Math.abs(z.x-p.x)>hw+z.r||Math.abs(z.y-p.y)>hh_+z.r)continue;
     const al=Math.min(1,z.life),rp=Math.round(z.r*Z),zx=Math.round(z.x),zy=Math.round(z.y);
     if(area>0){area-=4*rp*rp;ctx.globalAlpha=al*(.35+.65*FXv);ctx.drawImage(poolFor(rp,0),Math.round(z.x*Z)-rp,Math.round(z.y*Z)-rp);}
     ctx.globalAlpha=al*fa;
-    const n=Math.min(flames,Math.round(clamp(z.r/5|0,4,10)*FXv));flames-=n;for(let i=0;i<n;i++){const h=hash(i*7+zx,i*13+zy),a=(h%628)/100,rr=Math.sqrt(((h>>>10)%100)/100)*(z.r-4);ds(SP.flame[REDUCED?0:((T*9+i*1.7)|0)&3],zx+Math.cos(a)*rr,zy+Math.sin(a)*rr-2);}
+    const n=Math.min(flames,Math.round(clamp(z.r/9|0,3,6)*FXv));flames-=n;for(let i=0;i<n;i++){const h=hash(i*7+zx,i*13+zy),a=(h%628)/100,rr=Math.sqrt(((h>>>10)%100)/100)*(z.r-4);ds(SP.flame[REDUCED?0:((T*9+i*1.7)|0)&3],zx+Math.cos(a)*rr,zy+Math.sin(a)*rr-2);}
     ctx.globalAlpha=1;}
   // pickups
   for(const g of G.pk){if(Math.abs(g.x-p.x)>hw+8||Math.abs(g.y-p.y)>hh_+8)continue;
@@ -434,11 +434,11 @@ function draw(){
   for(const e of list){
     if(e===p){const hs=HEROES[G.hero].spr,mv=p.walk!==lastWalk;let s;
       if(hs.walk)s=mv?hs.walk[(p.walk*1.15|0)%hs.walk.length]:hs.idle[REDUCED?0:(T*3|0)%13===0?3:[0,0,1,1,2,2,1,1][(T*3|0)&7]];else s=hs[(p.walk|0)%hs.length];
-      ds(s,p.x,p.y-1,p.left,p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
+      ds(heroS=s,p.x,p.y-1,p.left,heroW=p.inv>0&&!REDUCED&&((T*18|0)&1)===0);continue;}
     if(e.sc<.1)continue;   /* a boss under the ground or between places */
     const s=enemyFrame(e,T),hh=s.h*e.sc/2,oy=(e.d.oy||0)*e.sc;
     if(e.elite||e.boss){const g=e.boss&&(e.rage||e.rg)?GLOW.red:GLOW.gold;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=REDUCED?.8:.75+.2*Math.sin(T*5+e.ph);ctx.drawImage(g,Math.round(e.x*Z-g.width/2),Math.round((e.y-e.air)*Z-g.height/2));ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
-    ds(s,e.x,e.y-e.air-oy,p.x<e.x,e.flash>(e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4?9:.04),e.sc);
+    ds(s,e.x,e.y-e.air-oy,p.x<e.x,flashOn(e,T,e.st===1&&(e.type==='skit'||e.type==='bloat'||e.boss)?0:FXv<.4||(crowd&&e.sc===1)?9:.05),e.sc);
     if(e.boss&&e.st===1){ctx.fillStyle='rgba(255,106,85,.85)';const d=Math.max(2,Math.round(Z*1.2));for(let q=24;q<170;q+=5)ctx.fillRect(Math.round((e.x+e.dx*q)*Z),Math.round((e.y+e.dy*q)*Z),d,d);}
     if(e.type==='gazer'&&e.st){
       if(e.st===1){ctx.fillStyle='rgba(255,106,85,.9)';const ph=REDUCED?0:(T*24)%4,d=Math.max(1,Math.round(Z*.7));for(let q=8+ph;q<230;q+=4)ctx.fillRect(Math.round((e.x+e.dx*q)*Z),Math.round((e.y+e.dy*q)*Z),d,d);}
@@ -461,14 +461,15 @@ function draw(){
     else if(o.k==='glaive')ds(SP.glaive[REDUCED?0:(T*22|0)&7],o.x,o.y);
     else if(o.k==='flask'){const u=o.t/.5;ds(SP.flask.rot[REDUCED?0:(o.t*18|0)&7],o.x,o.y-Math.sin(u*Math.PI)*18);}}
   ctx.globalAlpha=1;
+  if(crowd||G.pr.length>24)ds(heroS,p.x,p.y-1,p.left,heroW);   /* in a thick fight the bearer goes on top of the horde and of his own shots; enemy fire still covers him */
   {const f=REDUCED?0:(T*9|0)&1,eb=SP.ebul.fr[f];for(const b of G.eb)if(Math.abs(b.x-p.x)<hw+6&&Math.abs(b.y-p.y)<hh_+6){const s=b.s;ds(s?s.length?s[f]:s:eb,b.x,b.y);}}
   if(window.LFC)LFC.draw(cx,cy);   /* strikes as they land, fire, bars and numbers: over the actors, under the fog and the dark */
   // effects
-  let bolts=0,discs=0;const boltMax=4+Math.round(14*FXv);
+  let bolts=0,discs=0;const boltMax=2+Math.round(4*FXv);
   if(!NOFX)for(const f of G.fx){
     if(f.k==='swipe'){const u=1-f.life/.18,c=swipeFor(Math.round(f.r*Z),Math.round(f.a/TAU*32)&31);ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ctx.drawImage(c,Math.round(p.x*Z)+c._ox,Math.round(p.y*Z)+c._oy);ctx.globalAlpha=1;}
     else if(f.k==='ring'){const u=1-f.life/f.max,rr=f.r*(.35+.65*u);if(Math.abs(f.x-p.x)>hw+rr||Math.abs(f.y-p.y)>hh_+rr)continue;
-      ctx.fillStyle=f.col;if(!REDUCED&&FXv>.05&&rr<140&&++discs<=8){ctx.globalAlpha=.16*(1-u)*FXv;disc(f.x,f.y,rr);}ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ring(f.x,f.y,rr,rr>12?2:1);ctx.globalAlpha=1;}
+      if(++discs>9)continue;ctx.fillStyle=f.col;if(!REDUCED&&FXv>.05&&rr<140&&discs<=2){ctx.globalAlpha=.1*(1-u)*FXv;disc(f.x,f.y,rr);}ctx.globalAlpha=(u<.5?1:1.6-1.2*u)*fa;ring(f.x,f.y,rr,rr>12?2:1);ctx.globalAlpha=1;}
     else if(f.k==='bolt'){if(++bolts>boltMax||Math.abs(f.x-p.x)>hw+8)continue;const b=BOLTS[(Math.abs(f.z[0]*1e4)|0)%BOLTS.length];ctx.globalAlpha=(f.life>.07?1:.45)*fa;ctx.drawImage(b,Math.round(f.x*Z-b.width/2),Math.round(f.y*Z)-b.height);ctx.globalAlpha=1;
       ds(SP.spark[clamp((.16-f.life)/.04|0,0,3)],f.x,f.y);}
   }
