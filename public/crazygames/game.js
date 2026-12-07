@@ -1,12 +1,66 @@
-/* ---------- audio ---------- */
-let AC=null;const lastS={};
-const SFX={hit:['square',220,110,.05,.03],kill:['triangle',330,90,.08,.05],gem:['sine',880,1320,.06,.04],coin:['square',990,1480,.08,.035],hurt:['sawtooth',160,60,.2,.09],
-  shoot:['square',520,300,.04,.015],zap:['sawtooth',900,120,.12,.04],boom:['sawtooth',120,40,.35,.1],pick:['sine',520,1040,.15,.06],boss:['sawtooth',70,50,.8,.1]};
-function tone(type,f0,f1,dur,vol,delay){const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
-  vol*=META.vol*1.4;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+dur+.02);}
-function sfx(n){if(!AC||META.muted||window.PMUTE||FAST||META.vol<=0)return;const t=AC.currentTime;if(lastS[n]&&t-lastS[n]<.06)return;lastS[n]=t;
-  if(n==='level'){[523,659,784,1047].forEach((f,i)=>tone('square',f,f,.12,.05,i*.07));return;}
-  const d=SFX[n];tone(d[0],d[1],d[2],d[3],d[4]);}
+/* ---------- audio ----------
+   The effects are one small instrument family with the soundtrack (music.js): D minor, triangle and sine bodies with a soft
+   attack, a short click or a breath of noise on top where a sound needs an edge. Everything runs through one low-pass and one
+   limiter, so a screenful of hits is a patter and never a wall, and the whole set stays under the music.
+   sfx(name) is the only thing callers use. A new effect is one entry in SFX (and, if it may repeat fast, a gap in SGAP).
+   tone(type, f0, f1, decay, peak, delay, attack, raw)  one oscillator gliding f0 -> f1; raw skips the low-pass (the hurt sound)
+   hiss(decay, peak, delay, f0, f1, kind, attack, raw)   filtered noise, the filter sweeping f0 -> f1 */
+let AC=null,SB=null,gemN=0,gemT=-9,hitN=0,sLv=1;const lastS={};
+const NT=n=>440*Math.pow(2,(n-69)/12),PENT=[62,65,67,69,72,74,77,79,81,84,86];   /* D minor pentatonic, D4 to D6 */
+function sbus(){if(SB&&SB.ac===AC)return SB;
+  const lim=AC.createDynamicsCompressor(),out=AC.createGain(),lp=AC.createBiquadFilter(),nb=AC.createBuffer(1,AC.sampleRate,AC.sampleRate),d=nb.getChannelData(0);
+  let s=1234567;for(let i=0;i<d.length;i++){s=Math.imul(s,1664525)+1013904223|0;d[i]=s/2147483648;}
+  lim.threshold.value=-12;lim.knee.value=3;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.12;lp.type='lowpass';lp.frequency.value=3800;lp.Q.value=.5;
+  lp.connect(lim);lim.connect(out);out.connect(AC.destination);return SB={ac:AC,soft:lp,raw:lim,out:out,nb:nb,n:0};}
+function senv(g,t,att,peak,dec){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+dec);}
+function tone(type,f0,f1,dur,vol,delay,att,raw){const b=sbus(),t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();att=att||.005;
+  o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+att+dur);
+  senv(g,t,att,vol*sLv,dur);o.connect(g);g.connect(raw?b.raw:b.soft);b.n++;o.onended=()=>{b.n--;};o.start(t);o.stop(t+att+dur+.02);}
+function hiss(dur,vol,delay,f0,f1,kind,att,raw){const b=sbus(),t=AC.currentTime+(delay||0),s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();att=att||.002;
+  s.buffer=b.nb;s.loop=true;f.type=kind||'bandpass';f.Q.value=.9;f.frequency.setValueAtTime(f0,t);if(f1&&f1!==f0)f.frequency.exponentialRampToValueAtTime(f1,t+att+dur);
+  senv(g,t,att,vol*sLv,dur);s.connect(f);f.connect(g);g.connect(raw?b.raw:b.soft);b.n++;s.onended=()=>{b.n--;};s.start(t,(t*7.13)%0.9);s.stop(t+att+dur+.02);}
+const bell=(n,dur,vol,delay)=>{const f=NT(n);tone('sine',f,f,dur,vol,delay,.006);tone('sine',f*2.76,f*2.76,dur*.4,vol*.22,delay,.004);};
+/* SLVL trims each effect to its place in the mix (measured, see the art-pass report): the patter of hits lowest, finds and
+   choices above it, rewards above those, the hurt sound and the bosses on top */
+const SLVL={crit:1.6,kill:.72,gem:1.25,coin:1.45,heart:1.6,pick:1.6,level:1.7,card:1.7,dash:2,boss:1.35,objective:1.6,relic:1.55,merchant:1.7,click:1.15},
+  /* least time between two plays of the same effect; the ones in SLOW are also dropped while many voices are sounding */
+  SGAP={hit:.075,crit:.09,kill:.085,gem:.05,coin:.07,shoot:.16,zap:.13,boom:.12,hurt:.15,boss:.4,click:.04,objective:1.5},SLOW={hit:1,kill:1,shoot:1,zap:1,gem:1};
+const SFX={
+  /* an enemy takes a hit: a soft tick that walks around three notes so a stream of them is not one pitch */
+  hit(){const f=NT([69,67,69,72][hitN++&3]);tone('triangle',f,f*.84,.05,.05,0,.004);hiss(.012,.02,0,3200);},
+  /* a crit: the same tick an octave up with a bright fifth on top */
+  crit(){tone('square',NT(81),NT(81),.06,.03,0,.003);tone('triangle',NT(88),NT(88),.1,.055,.012,.003);hiss(.015,.035,0,4200);},
+  /* a kill: a falling octave over a small thump */
+  kill(){tone('triangle',NT(74),NT(62),.09,.06,0,.004);tone('sine',NT(50),NT(43),.08,.08,0,.003);},
+  /* a gem: one clear note that climbs the scale while they keep coming, up to eight steps, and falls back after a pause */
+  gem(t){gemN=t-gemT<.6?Math.min(gemN+1,8):0;gemT=t;const f=NT(PENT[2+gemN]);tone('sine',f,f,.09,.055,0,.005);tone('triangle',f*2,f*2,.04,.018,0,.003);},
+  coin(){for(const[n,d]of[[81,0],[86,.05]]){tone('square',NT(n),NT(n),d?.1:.05,.028,d,.003);tone('sine',NT(n+12),NT(n+12),d?.12:.05,.03,d,.003);}},
+  /* a heart, the well: a warm rising major third and fifth */
+  heart(){[65,69,72].forEach((n,i)=>{tone('sine',NT(n),NT(n),.2,.07,i*.07,.012);tone('triangle',NT(n+12),NT(n+12),.1,.02,i*.07,.008);});},
+  /* magnets, keystones and other finds */
+  pick(){tone('sine',NT(79),NT(86),.13,.06,0,.008);tone('triangle',NT(86),NT(86),.09,.022,.06,.004);},
+  level(){[62,65,69,74].forEach((n,i)=>{tone('triangle',NT(n),NT(n),.16,.075,i*.075,.006);tone('square',NT(n),NT(n),.1,.02,i*.075,.004);});tone('sine',NT(86),NT(86),.4,.04,.3,.01);},
+  card(){tone('triangle',NT(67),NT(67),.06,.055,0,.004);tone('triangle',NT(74),NT(74),.14,.06,.055,.004);hiss(.01,.02,0,3000);},
+  /* dash: a breath of air sweeping up */
+  dash(){hiss(.15,.085,0,500,2600,'bandpass',.03);tone('sine',300,150,.12,.04,0,.01);},
+  /* the bearer is hurt: the one rough sound in the set, a minor second falling, past the low-pass so it cuts through anything */
+  hurt(){tone('sawtooth',196,82,.24,.15,0,.004,1);tone('square',207.65,87,.2,.075,0,.004,1);hiss(.07,.12,0,2400,600,'lowpass',.002,1);},
+  /* boss warning: a low horn on the keynote and its fifth, a semitone leaning down onto it */
+  boss(){tone('sawtooth',NT(38),NT(38),.9,.11,0,.06);tone('sawtooth',NT(45),NT(45),.9,.07,0,.06);tone('triangle',NT(63),NT(62),.8,.075,.05,.08);},
+  bossdie(){tone('sine',130,36,.6,.22,0,.004);hiss(.5,.13,0,1200,150,'lowpass',.004);[62,69,74,78].forEach((n,i)=>tone('triangle',NT(n),NT(n),.7,.055,.2+i*.06,.02));},
+  boom(){tone('sine',120,40,.32,.17,0,.004);hiss(.28,.11,0,1000,180,'lowpass',.004);},
+  objective(){[62,69,74,81].forEach((n,i)=>bell(n,.5,.065,i*.09));},
+  relic(){bell(74,.9,.08,0);bell(81,.9,.065,.14);tone('triangle',NT(86),NT(86),.7,.03,.28,.01);},
+  merchant(){bell(79,.22,.055,0);bell(84,.32,.055,.11);},
+  click(){tone('triangle',NT(74),NT(74),.03,.035,0,.003);hiss(.008,.014,0,3500);},
+  shoot(){tone('triangle',NT(74),NT(69),.035,.016,0,.004);},
+  zap(){tone('sawtooth',880,196,.11,.03,0,.004);hiss(.07,.03,0,3000);},
+};
+function sfx(n){if(!AC||META.muted||window.PMUTE||FAST||META.vol<=0)return;const f=SFX[n];if(!f)return;const t=AC.currentTime,b=sbus();
+  if(t-(lastS[n]||-9)<(SGAP[n]||.06)||(SLOW[n]&&b.n>22)||b.n>48)return;lastS[n]=t;b.out.gain.value=META.vol*SVOL;sLv=SLVL[n]||1;f(t);}
+const SVOL=.4;
+/* buttons click; picking a card and the rest have their own calls */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('button');if(b&&!b.classList.contains('card'))sfx('click');},true);
 function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}}
 
 /* ---------- saved progress ---------- */
@@ -153,7 +207,7 @@ function hurt(e,dmg,src,kb){
   d=Math.max(1,Math.round(d));e.hp-=d;e.flash=.1;G.dealt[src]=(G.dealt[src]||0)+d;
   {const n=e.dn;if(n&&!n.dead&&G.t-n.t0<.45){n.v+=d;n.s=fmt(n.v);if(ci)n.ci=1;n.life=.6;n.y=e.y-e.r-6;}else e.dn=num(e.x,e.y-e.r-6,d,ci);}
   if(kb&&!e.boss){const dx=e.x-p.x,dy=e.y-p.y,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*kb;e.ky+=dy/l*kb;}
-  if(e.hp<=0)kill(e);else sfx('hit');
+  if(e.hp<=0)kill(e);else sfx(ci?'crit':'hit');
 }
 function drop(k,x,y,v){x=clamp(x,-B+8,B-8);y=clamp(y,-B+8,B-8);G.pk.push({k:k,x:x,y:y,v:v||0,pull:false,dead:false});}
 function kill(e){
@@ -162,7 +216,7 @@ function kill(e){
   if(e.boss&&!(G.flood>0)){G.flood=5;G.floodN=(G.floodN||0)+1;G.floodT=G.t+1.5;toast('The marsh boils over');sfx('boss');}
   if(G.gemCount>260){for(let i=0;i<8;i++){const g=G.pk[R()*G.pk.length|0];if(g&&g.k==='gem'&&!g.dead){g.v+=e.xp;break;}}}
   else{drop('gem',e.x,e.y,e.xp);G.gemCount++;}
-  if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('boom');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
+  if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('bossdie');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
     const l={k:'merchant',kind:'broker',x:clamp(e.x,-B+20,B-20),y:clamp(e.y,-B+20,B-20),stock:null,restock:0,away:true,seen:true};G.lm.push(l);toast('A Bone Broker sets up where it fell');return;}
   if(e.elite){const ev=2*(1+.25*G.t/60);for(let i=0;i<5;i++)drop('coin',e.x+rnd(-10,10),e.y+rnd(-10,10),ev);G.fx.push({k:'ring',x:e.x,y:e.y,r:30,life:.3,max:.3,col:'#f4b740'});return;}
   const r=R();
@@ -320,7 +374,7 @@ function pickups(dt){
     if(d2<64){g.dead=true;
       if(g.k==='gem'){G.gemCount--;p.xp+=g.v*p.xpMul;sfx('gem');}
       else if(g.k==='coin'){const v=g.v*p.goldMul*1.15;G.gold+=v;G.earned=(G.earned||0)+v;sfx('coin');}
-      else if(g.k==='heart'){p.hp=Math.min(p.mhp,p.hp+p.mhp*.25);sfx('pick');puff(p.x,p.y,'#e2553e',8);}
+      else if(g.k==='heart'){p.hp=Math.min(p.mhp,p.hp+p.mhp*.25);sfx('heart');puff(p.x,p.y,'#e2553e',8);}
       else if(g.k==='magnet'){for(const o of G.pk)if(o.k==='gem'||o.k==='coin')o.pull=true;sfx('pick');}
       else if(g.k==='bomb'){G.fx.push({k:'ring',x:p.x,y:p.y,r:viewR(),life:.4,max:.4,col:'#fff3c4'});G.shake=.3;sfx('boom');
         for(const e of G.en)if(!e.dead&&Math.abs(e.x-p.x)<W/2+20&&Math.abs(e.y-p.y)<H/2+20){if(e.boss||e.elite)hurt(e,e.mhp*.15/(p.might*p.rot),'bomb',0);else{G.dealt.bomb=(G.dealt.bomb||0)+Math.round(e.hp);kill(e);}}}
@@ -356,7 +410,7 @@ function dash(dx,dy){
   if(state!=='play'||!G)return;const p=G.p;if(p.dashCd>0||p.dashT>0)return;
   if(dx===undefined||!(Math.hypot(dx,dy)>1)){dx=(keys.r?1:0)-(keys.l?1:0)+joy.x;dy=(keys.d?1:0)-(keys.u?1:0)+joy.y;if(Math.hypot(dx,dy)<.05){dx=Math.cos(p.face);dy=Math.sin(p.face);}}
   const l=Math.hypot(dx,dy)||1;p.ddx=dx/l;p.ddy=dy/l;p.dashT=.16;p.dashMax=p.dashCd=2;if(dx<-.1)p.left=true;else if(dx>.1)p.left=false;
-  p.inv=Math.max(p.inv,.3);sfx('pick');puff(p.x,p.y+3,'#fff3c4',6);
+  p.inv=Math.max(p.inv,.3);sfx('dash');puff(p.x,p.y+3,'#fff3c4',6);
   if(window.LFC)LFC.dash(p);
 }
 
@@ -513,7 +567,7 @@ function minimap(){
 function landmarks(){
   const p=G.p;
   for(const l of G.lm){const d=Math.hypot(l.x-p.x,l.y-p.y);
-    if(l.k==='well'){if(d<12&&G.t>=l.ready&&p.hp<p.mhp){p.hp=p.mhp;l.ready=G.t+180;sfx('pick');puff(p.x,p.y,'#63d6c1',12);toast('The well restores you');}}
+    if(l.k==='well'){if(d<12&&G.t>=l.ready&&p.hp<p.mhp){p.hp=p.mhp;l.ready=G.t+180;sfx('heart');puff(p.x,p.y,'#63d6c1',12);toast('The well restores you');}}
     else if(d<16){if(l.away){l.away=false;openShop(l);return;}}
     else if(d>30)l.away=true;}
 }
@@ -564,7 +618,7 @@ let shopLm=null;
 function openShop(l){
   if(FAST)return;
   if(!l.stock||(G.t>=l.restock&&!MERCH[l.kind].once)){l.stock=rollStock(l);l.restock=G.t+120;}
-  shopLm=l;state='shop';for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;
+  shopLm=l;state='shop';sfx('merchant');for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;
   $('shoptitle').textContent=MERCH[l.kind].name;$('shopsub').textContent=MERCH[l.kind].line+' You may buy one thing, then they move on.';
   renderShop();$('merchant').classList.remove('hidden');
 }
@@ -625,7 +679,7 @@ function autoPick(){
   sfx('level');G.fx.push({k:'ring',x:G.p.x,y:G.p.y,r:26,life:.3,max:.3,col:'#63d6c1'});
 }
 function setAuto(v){META.auto=v;save();for(const id of['autobtn','autobtn2'])$(id).textContent='Auto-pick: '+(v?'on':'off');}
-function choose(i){if(state!=='levelup'||!cards[i])return;applyCard(cards[i]);G.pending--;if(G.pending>0)openLevel();else closeLevel();}
+function choose(i){if(state!=='levelup'||!cards[i])return;sfx('card');applyCard(cards[i]);G.pending--;if(G.pending>0)openLevel();else closeLevel();}
 function closeLevel(){$('levelup').classList.add('hidden');state='play';lastT=0;G.fx.push({k:'ring',x:G.p.x,y:G.p.y,r:26,life:.3,max:.3,col:'#63d6c1'});}
 $('rerollbtn').addEventListener('click',()=>{if(state!=='levelup'||G.rerolls<=0)return;G.rerolls--;G.pending++;G.pending--;cards=rollCards(3);$('rerollbtn').textContent='Reroll ('+G.rerolls+' left)';$('rerollbtn').disabled=G.rerolls<=0;showCards(false);});
 

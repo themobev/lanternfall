@@ -277,7 +277,7 @@ const rateNow=m=>Math.min(110,(1.6+m*2.2+.06*m*m)*1.1*Math.pow(1.08,G.p.dread||0
 function complete(o){
   const c=G.c,m=G.t/60,d=OBJ[o.k];o.dead=true;c.on++;if(c.act===o)c.act=null;
   c.dn.push({k:o.k,x:o.hx,y:o.hy});if(c.dn.length>24)c.dn.shift();   /* what is left standing afterwards (drawn only) */
-  G.fx.push({k:'ring',x:o.x,y:o.y,r:60,life:.5,max:.5,col:d.col});sfx('level');G.shake=.2;
+  G.fx.push({k:'ring',x:o.x,y:o.y,r:60,life:.5,max:.5,col:d.col});sfx('objective');G.shake=.2;
   const cv=3*(1+.25*m);for(let i=0;i<6;i++)drop('coin',o.x+rnd(-14,14),o.y+rnd(-14,14),cv);
   G.p.xp+=need(G.p.lv)*.75;   /* time spent here is not time spent levelling, so pay most of a level */
   c.nextOb=Math.max(c.nextOb,G.t)+50;c.rs.push({k:o.k,t:c.nextOb,dead:false});
@@ -329,7 +329,7 @@ function openReward(){
   const c=G.c;rwd=c.rq.shift();choices=rollReward(rwd.n);
   if(!choices.length){G.p.hp=G.p.mhp;return;}
   if(FAST){const f=window.__lfRelic;let i=f?f(choices.map(x=>x.t==='r'?x.id:'oil:'+x.card.id),G)|0:0;if(!choices[i])i=0;take(i);return;}
-  state='relic';for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;sfx('level');
+  state='relic';for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;sfx('objective');
   const pn=ui.rs.firstChild,oil=choices[0].t==='o';
   pn.children[0].textContent=rwd.why;pn.children[1].textContent=rwd.tx||'';pn.children[1].classList.toggle('hidden',!rwd.tx);
   pn.children[2].textContent=oil?'Your hands are full. Take lantern oil instead: five levels at once.':'Choose a relic. It lasts for this run only. You can carry '+SLOTS+' ('+c.rel.length+' so far).';
@@ -340,7 +340,7 @@ function openReward(){
   ui.rs.classList.remove('hidden');
 }
 function take(i){const x=choices[i];if(x.t==='r')addRelic(x.id);else applyCard(x.card);choices=[];}
-function pick(i){if(state!=='relic'||!choices[i])return;take(i);ui.rs.classList.add('hidden');state='play';lastT=0;G.fx.push({k:'ring',x:G.p.x,y:G.p.y,r:30,life:.3,max:.3,col:'#f4b740'});}
+function pick(i){if(state!=='relic'||!choices[i])return;take(i);sfx('relic');ui.rs.classList.add('hidden');state='play';lastT=0;G.fx.push({k:'ring',x:G.p.x,y:G.p.y,r:30,life:.3,max:.3,col:'#f4b740'});}
 function openEnding(){
   const c=G.c;c.endQ=0;c.ended=1;if(rec())save();
   if(FAST)return;
