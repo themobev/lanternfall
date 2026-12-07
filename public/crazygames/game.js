@@ -185,7 +185,7 @@ function mkEnemy(type,x,y,mods){
   if(e.elite||e.boss){e.hp*=Math.sqrt(W);e.spd*=Math.min(1.5,1+.04*Math.max(0,m-8));}
   if(e.elite){e.hp=Math.max(e.hp*8,240*hpMul*Math.sqrt(W)*(1+.6*G.bosses));e.sc=2;e.r*=1.8;e.xp*=25;e.dmg*=1.8;}
   if(e.boss&&!G.bosses){e.hp*=.6;e.dmg*=.7;} // the first boss of a run is gentler, so new players get past it
-  if(e.boss){const i=G.bosses,j=Math.min(i,3);e.hp*=[1,1.2,8,2][j]*(i>3?Math.pow(1.5,i-3):1);e.dmg*=[1,1.2,1.6,2.2][j]*(i>3?Math.min(1.8,Math.pow(1.2,i-3)):1);e.pace=[1,.83,.7,.6][j];}
+  if(e.boss){const i=G.bosses,j=Math.min(i,3);e.hp*=i>3?1:[1,1.2,8,2][j];e.dmg*=[1,1.2,1.6,2.2][j]*(i>3?Math.min(1.8,Math.pow(1.2,i-3)):1);e.pace=[1,.83,.7,.6][j];}
   if(e.boss){e.hp*=3*(1+.6*G.bosses);e.sc=3;e.sa=0;e.sT=0;e.vl=0;e.tm=2;}
   e.mhp=e.hp;G.en.push(e);return e;
 }
