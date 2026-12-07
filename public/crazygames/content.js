@@ -122,13 +122,15 @@ function newGame(){
 }
 
 /* ---------- relic effects ---------- */
-function rdmg(e,d){if(e.dead)return;d=Math.max(1,Math.round(d));e.hp-=d;e.flash=.1;G.c.rd+=d;if(e.hp<=0)kill(e);}
+function rdmg(e,d){if(e.dead||!(d>0))return;if(!(d<1e300))d=1e300;if(e.boss&&d>e.mhp*.25)d=e.mhp*.25;d=Math.max(1,Math.round(d));e.hp-=d;e.flash=.1;G.c.rd+=d;if(e.hp<=0)kill(e);}
 let cbD=0,cbE=null,cbDt=0;
 function lensCb(x){if(x!==cbE)rdmg(x,cbD);}
-function tollCb(x){rdmg(x,x.boss||x.elite?cbD*.2:cbD);}
+/* relic damage that is a share of a foe's health stops at 8 of your own best hits on bosses and elites, so it never outgrows the build */
+function capHit(){const p=G.p;return 8*bestDmg()*p.might*p.rot*G.c.dm;}
+function tollCb(x){rdmg(x,x.boss||x.elite?Math.min(cbD*.2,capHit()):cbD);}
 function trailCb(x){rdmg(x,cbD);}
 function coldCb(e){if(e.boss)return;const p=G.p,dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy)||1,s=e.spd*.33*cbDt;e.x+=dx/d*s;e.y+=dy/d*s;}
-function thornCb(e){const p=G.p;rdmg(e,(e.boss||e.elite?.03:.3)*e.mhp);if(!e.boss&&!e.dead){const dx=e.x-p.x,dy=e.y-p.y,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*160;e.ky+=dy/l*160;}}
+function thornCb(e){const p=G.p;rdmg(e,e.boss||e.elite?Math.min(.03*e.mhp,capHit()):.3*e.mhp);if(!e.boss&&!e.dead){const dx=e.x-p.x,dy=e.y-p.y,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*160;e.ky+=dy/l*160;}}
 function bestDmg(){let b=0;for(const w of G.wp){const d=WEAPONS[w.id].st(w.lv).dmg;if(d>b)b=d;}return b;}
 function hurtHook(e,d,ci,src){
   const c=G.c;if(!c||!c.nr)return d;const h=c.has;d*=c.dm;

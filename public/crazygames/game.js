@@ -150,6 +150,7 @@ function hurt(e,dmg,src,kb){
   if(e.dead)return;const p=G.p;let d=dmg*p.might*p.rot,ci=0;
   if(R()<p.crit){d*=p.critMul;ci=1;}
   if(window.LFC)d=LFC.hurt(e,d,ci,src);
+  if(!(d<1e300))d=d>0?1e300:1;if(e.boss&&d>e.mhp*.25)d=e.mhp*.25; // guards: never a non-finite hit, and no single hit takes more than a quarter of a boss
   d=Math.max(1,Math.round(d));e.hp-=d;e.flash=.1;G.dealt[src]=(G.dealt[src]||0)+d;
   {const n=e.dn;if(n&&!n.dead&&G.t-n.t0<.45){n.v+=d;n.s=fmt(n.v);if(ci)n.ci=1;n.life=.6;n.y=e.y-e.r-6;}else e.dn=num(e.x,e.y-e.r-6,d,ci);}
   if(kb&&!e.boss){const dx=e.x-p.x,dy=e.y-p.y,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*kb;e.ky+=dy/l*kb;}
@@ -323,7 +324,7 @@ function pickups(dt){
       else if(g.k==='heart'){p.hp=Math.min(p.mhp,p.hp+p.mhp*.25);sfx('pick');puff(p.x,p.y,'#e2553e',8);}
       else if(g.k==='magnet'){for(const o of G.pk)if(o.k==='gem'||o.k==='coin')o.pull=true;sfx('pick');}
       else if(g.k==='bomb'){G.fx.push({k:'ring',x:p.x,y:p.y,r:viewR(),life:.4,max:.4,col:'#fff3c4'});G.shake=.3;sfx('boom');
-        for(const e of G.en)if(!e.dead&&Math.abs(e.x-p.x)<W/2+20&&Math.abs(e.y-p.y)<H/2+20){if(e.boss||e.elite)hurt(e,e.mhp*.15/(p.might*p.rot),'bomb',0);else{G.dealt.bomb=(G.dealt.bomb||0)+Math.round(e.hp);kill(e);}}}
+        for(const e of G.en)if(!e.dead&&Math.abs(e.x-p.x)<W/2+20&&Math.abs(e.y-p.y)<H/2+20){if(e.boss||e.elite){const d=Math.round(e.mhp*.15);e.hp-=d;e.flash=.1;G.dealt.bomb=(G.dealt.bomb||0)+d;if(e.hp<=0)kill(e);} /* a flat 15% of its health: no crits or relics on top, or a bomb ends any boss */else{G.dealt.bomb=(G.dealt.bomb||0)+Math.round(e.hp);kill(e);}}}
     }
   }
   while(p.xp>=need(p.lv)){p.xp-=need(p.lv);p.lv++;G.pending++;}
