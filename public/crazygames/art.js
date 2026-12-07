@@ -81,11 +81,13 @@ const hueTo=(h,target,amt)=>h+clamp(((target-h+540)%360)-180,-amt,amt);
 /* five tones from one colour: shadows lean cool, highlights lean warm */
 /* deg is a tier (1-3) for the tougher enemy tints. Each tier pulls every hue into its own colour family, so a tier reads at
    a glance: 1 drowned blue, 2 ember red, 3 the Hush's violet. A sprite that already lives in that family takes the tier's
-   second colour instead (teal, amber, magenta), so no enemy keeps its old look and no two tiers meet in the same purple. */
-const TIER=[null,[204,164,1.12,.98],[4,46,1.25,.95],[282,324,1.1,.9]];
+   second colour instead (teal, amber, plum), so no enemy keeps its old look and no two tiers meet in the same purple.
+   The tints are kept duller and a little darker than the base enemies on purpose: a screen full of tier-3 foes must stay
+   a calm backdrop, and nothing in a crowd may come near the pink of an enemy bullet. */
+const TIER=[null,[206,170,.8,.92],[10,38,.82,.86],[256,296,.7,.8]];
 const hdist=(a,b)=>Math.abs((((a-b)%360)+540)%360-180);
 function ramp(hex,deg,alt){let[r,g,b]=h2r(hex),[h,s,l]=rgb2hsl(r,g,b);
-  if(deg){const t=TIER[deg],c=t[alt?1:0];h=c+((((h-c)%360+540)%360)-180)*.2;s=s>.06?Math.min(1,s*t[2]+.1):s;l*=t[3];[r,g,b]=hsl2rgb(h,s,l);}
+  if(deg){const t=TIER[deg],c=t[alt?1:0];h=c+((((h-c)%360+540)%360)-180)*.2;s=s>.06?Math.min(.78,s*t[2]+.04):s;l*=t[3];[r,g,b]=hsl2rgb(h,s,l);}
   const m=(hh,ss,ll)=>{const c=hsl2rgb(hh,clamp(ss,0,1),clamp(ll,0,1));return pk(c[0],c[1],c[2]);};
   return[m(hueTo(h,250,24),s*1.05,l*.4),m(hueTo(h,250,12),s*1.02,l*.68),pk(r,g,b),m(hueTo(h,55,9),s*.95,l+(1-l)*.3),m(hueTo(h,55,16),s*.85,l+(1-l)*.62)];}
 function tierAlt(hex,deg){const c=h2r(hex),q=rgb2hsl(c[0],c[1],c[2]);return q[1]>.12&&hdist(q[0],TIER[deg][0])<42;}
@@ -345,22 +347,36 @@ function pGazer(P,c,f){const ch=f===4,fi=f===5,a=f/4*TAU,b=f<4?[0,.4,.7,.4][f]:.
       P.dot(.1,b-1.9,.8,.8,WR,0);
       P.e(0,b-6.4,6,2.6,c.f);P.e(0,b+5.2,6,1.6,c.f,1);});});
 }
-/* the Bog Maw: painted on a 14-unit box, always shown at three times that. Frames 0-3 breathe, 4 roar (wind-up), 5 gape (charge and volleys). */
-function pMaw(P,c,f){const q=[0,.35,.7,.35][f&3],op=f===4?3:f===5?2.5:1.25+q*.7,b=f<4?q*.3:0,ang=f>=4;
-  P.part(()=>{P.e(-3.4,5.7,2.1,1.1,c.B);P.e(3.4,5.7,2.1,1.1,c.B);for(const x of[-4.6,-3.4,-2.2,2.2,3.4,4.6])P.dot(x,6.4,.4,.5,c.t,2);});
-  for(const sg of[-1,1])P.part(()=>{P.l(sg*4.4,.4+b,sg*6,3.2+b,2.1,c.B,undefined,1.7);for(let k=0;k<3;k++)P.l(sg*(5.5+k*.45),3.7+b,sg*(5.1+k*.75),4.9+b,.55,c.t,3,.25);});
-  P.part(()=>{for(let k=-3;k<=3;k++){const yy=-4.9+k*k*.22+b;P.p([k*1.5-.6,yy+.8,k*1.5+(k<0?-.3:k>0?.3:0),yy-1.5,k*1.5+.6,yy+.8],c.B,k&1?1:2);}});
-  P.part(()=>{P.e(0,.4+b,6,5.5,c.b);
-    P.clip(()=>{P.e(0,5+b,4.8,2.2,c.b,3);P.e(0,5.6+b,3.2,1.2,c.b,4);
-      for(const[x,y,r]of[[-4.3,-1.2,.5],[-3.5,-3.3,.4],[4.5,-.8,.5],[3.4,-3.6,.4],[0,-4.5,.5],[-5,1.2,.4],[5.1,1.6,.35],[-1.6,-4.1,.3],[1.9,-4.3,.3]]){P.e(x+.12,y+b+.12,r,r,c.b,0);P.e(x,y+b,r,r,c.b,4);}
-      P.e(0,1.9+b,4.9,op+.35,c.B,0);P.e(0,1.9+b,4.6,op,c.m,0);P.e(0,2.5+b,3,op*.62,c.g,1);P.e(-.4,2.9+b,1.6,op*.34,c.g,2);
-      for(let k=-3;k<=3;k++){const x=k*1.2,dy=op*Math.sqrt(Math.max(0,1-(x/4.6)*(x/4.6)));
-        P.p([x-.5,1.9+b-dy-.1,x+.5,1.9+b-dy-.1,x,1.9+b-dy+Math.min(1.4,op*.62)],c.t,k&1?2:3);}
-      for(let k=-3;k<3;k++){const x=k*1.2+.6,dy=op*Math.sqrt(Math.max(0,1-(x/4.6)*(x/4.6)));
-        P.p([x-.45,1.9+b+dy+.1,x+.45,1.9+b+dy+.1,x,1.9+b+dy-Math.min(1.1,op*.5)],c.t,2);}});});
-  for(const sg of[-1,1])P.part(()=>{P.e(sg*2.7,-2.7+b,1.55,1.45,c.b);
-    P.clip(()=>{P.e(sg*2.7,-2.6+b,1.1,1.05,ang?c.g:c.r,ang?3:undefined);P.dot(sg*2.7,-2.6+b,.34,1.5,c.m,0);P.dot(sg*2.7-.45,-3+b,.3,.3,WR,0);
-      P.p([sg*.9,-3.2+b+(ang?.5:0),sg*4.4,-4.6+b,sg*4.4,-3.6+b-(ang?.2:0),sg*.9,-2.9+b+(ang?.7:0)],c.B,0);});});
+/* the Bog Maw: painted on a 14-unit box, always shown at three times that. Frames 0-3 breathe, 4 roar (wind-up), 5 gape (charge and volleys).
+   The town well, grown teeth: a squat bog toad seen three-quarters on, facing right, that still carries the well on its back,
+   the mossy stone ring, the snapped winch post and a frayed end of rope. Pale throat, dark hide, one wide mouth. */
+function pMaw(P,c,f){const q=[0,.35,.7,.35][f&3],op=f===4?3.1:f===5?2.6:1+q*.55,b=f<4?q*.3:0,ang=f>=4,sw=f<4?[-.45,0,.45,0][f]:.9,my=2.3+b;
+  /* far legs */
+  P.part(()=>{P.e(-4.4,5.6,2.3,1.1,c.B);P.l(3.9,2.6+b,4.9,5.5,1.9,c.B,1,1.4);for(let k=0;k<3;k++){P.dot(-5.6+k*1,6.4,.4,.5,c.t,2);P.dot(4.4+k*.6,6.3,.35,.5,c.t,2);}});
+  /* the winch post, behind the body */
+  P.part(()=>{P.l(-5.3,-1+b,-5.6,-5.4+b,1,c.o,2,.8);P.l(-5.7,-5.3+b,-3,-5.8+b,.8,c.o,1,.6);P.l(-5.5,-3.8+b,-4.3,-5.5+b,.5,c.o,0);});
+  /* body */
+  P.part(()=>{P.e(-.6,1.3+b,6,4.8,c.b);
+    P.clip(()=>{P.e(2.2,5.4+b,4.6,2.6,c.w,2);P.e(2.6,6+b,3.2,1.5,c.w,3);P.e(-4,3.6+b,2.4,2.2,c.B,2);
+      for(const[x,y,r]of[[-5.2,-.4,.5],[-3.6,1.2,.38],[-5,2.6,.32],[4.9,-.2,.34]]){P.e(x+.12,y+b+.12,r,r,c.b,0);P.e(x,y+b,r,r,c.b,3);}
+      /* the mouth: lip, dark gullet, tongue, uneven teeth */
+      P.e(1.5,my,4.75,op+.4,c.B,0);P.e(1.5,my,4.4,op,c.m,1);P.e(1.9,my+op*.3,3,op*.62,c.g,1);P.e(1.6,my+op*.48,1.7,op*.36,c.g,2);
+      for(let k=-3;k<=3;k++){const x=1.5+k*1.2,u=(x-1.5)/4.4,dy=op*Math.sqrt(Math.max(0,1-u*u)),ln=Math.min(k&1?1:1.7,op*.7);
+        P.p([x-.5,my-dy-.1,x+.5,my-dy-.1,x+.1,my-dy+ln],c.t,k&1?2:3);}
+      for(let k=-2;k<=2;k++){const x=2.1+k*1.3,u=(x-1.5)/4.4,dy=op*Math.sqrt(Math.max(0,1-u*u)),ln=Math.min(k&1?1.3:.8,op*.5);
+        P.p([x-.45,my+dy+.1,x+.45,my+dy+.1,x,my+dy-ln],c.t,2);}});});
+  /* the well's stone ring, sunk into the back, and the frayed rope still hanging over it */
+  P.part(()=>{P.e(-3,-2.5+b,3.1,1.7,c.s);
+    P.clip(()=>{P.e(-3,-2.8+b,2.1,.85,c.m,0);P.e(-3.5,-2.6+b,1,.25,c.B,2);
+      for(const x of[-5,-3.6,-2.2,-.9])P.dot(x,-1.45+b,.3,.9,c.s,0);
+      P.e(-5,-1.6+b,1.2,.7,c.k,2);P.dot(-4.4,-1.2+b,.5,.8,c.k,2);P.e(-.6,-1.9+b,.8,.5,c.k,1);});});
+  P.part(()=>{P.l(-3.3,-5.75+b,-3.3+sw*.6,-4+b,.3,c.t,1);P.dot(-3.3+sw*.6,-3.9+b,.5,.5,c.t,2);},0);
+  /* eyes on raised mounds, the near one bigger */
+  for(const[x,y,r]of[[4.5,-1.5,1.25],[1.8,-2.3,1.55]])P.part(()=>{P.e(x,y+b,r,r*.95,c.b);
+    P.clip(()=>{P.e(x+.15,y+b+.1,r*.72,r*.7,ang?c.g:c.r,ang?3:undefined);P.dot(x+.25,y+b+.1,.34,r*1.05,c.m,0);P.dot(x-.3,y+b-.35,.3,.3,WR,0);
+      P.p([x-r-.3,y+b-r*(ang?.9:1.2),x+r+.3,y+b-r*(ang?.15:.75),x+r+.3,y+b-r-.4,x-r-.3,y+b-r-.4],c.B,ang?0:1);});});
+  /* near foreleg, planted */
+  P.part(()=>{P.l(-2.4,2.4+b,-2.8,5.2,2.3,c.b,undefined,1.9);P.e(-2.5,5.7,2,.9,c.b);for(let k=0;k<3;k++)P.dot(-3.4+k*1,6.4,.4,.5,c.t,3);});
 }
 
 /* ---------- painters: pickups, projectiles, props ---------- */
@@ -420,8 +436,7 @@ function pFlask(P,c,f){const a=f>=8?.5:f/8*TAU,ux=Math.sin(a),uy=-Math.cos(a),k=
   P.part(()=>{P.e(tx,ty,.95*k,.95*k,c.f,2);P.e(tx,ty,.5*k,.5*k,c.f,4);},c.r[1]);
 }
 function pEbul(P,c,f){const r=2.5+(f&1)*.35;
-  P.part(()=>{P.e(0,0,r,r,c.r);P.clip(()=>{P.e(-.3,-.3,r*.55,r*.55,c.r,4);P.dot(-.4,-.4,.9,.9,WR,0);});},c.r[0]);
-  P.halo([255,90,170],[150,80,35]);
+  P.part(()=>{P.e(0,0,r+.3,r+.3,c.r,1);P.e(0,0,r-.3,r-.3,c.r,3);P.e(0,0,r*.5,r*.5,WR,0);},OL);
 }
 function pGlob(P,c,f){P.part(()=>{P.e(0,.2,2.8,2.7,c.p);P.clip(()=>{P.e(-1,-1,.9,.7,c.p,4);});P.e(2.2,-2.2,.7,.7,c.p);},c.p[0]);P.halo([164,224,90],[60,25]);}
 function pFlame(P,c,f){const k=P.w/6;
@@ -485,7 +500,7 @@ const SP={
   wisp:anim(10,14,pWisp,{w:'#7fd6e8',W:'#e6fbff',e:'#11222a',_keep:'e'},4),
   brute:anim(18,17,pBrute,{b:'#8a7258',B:'#5e4c36',r:'#ff5a4a',t:'#e8e0c8',_keep:'rt'},4),
   skit:anim(16,11,pSkit,{s:'#c9743a',r:'#fff3c4',_keep:'r'},4,2),
-  maw:anim(14,14,pMaw,{b:'#3f7a70',B:'#27504a',r:'#f4b740',t:'#fff3c4',m:'#1a0e14',g:'#c23a4a',_keep:'rtmg'},4,2),
+  maw:anim(14,14,pMaw,{b:'#3c726c',B:'#234844',w:'#b9b48a',r:'#f4b740',t:'#fff3c4',m:'#1a0e14',g:'#c23a4a',s:'#7f8c84',k:'#4f7d46',o:'#7a5a34',_keep:'rtmgsko'},4,2),
   toad:anim(13,11,pToad,{t:'#5a9a8a',T:'#9ac8b0',y:'#f4b740',m:'#1a2a26',_keep:'ym'},4,1),
   bloat:anim(13,13,pBloat,{o:'#d9703a',O:'#e2453a',y:'#fff3c4',e:'#0a0f0e',_keep:'ye'},4,2),
   eel:anim(17,9,pEel,{b:'#4a6ad0',B:'#9ab0ff'},4),
@@ -587,7 +602,7 @@ function shadowFor(wPx){let c=shadowC.get(wPx);if(c)return c;const h=Math.max(2,
 function poolFor(rPx,kind){const key=kind*4096+rPx;let c=poolC.get(key);if(c)return c;if(poolC.size>14)poolC.clear();
   const S=rPx*2+1,b=new Uint32Array(S*S),A=kind===2?[[96,104,48],[150,160,80],[214,220,150]]:kind?[[122,200,58],[164,224,90],[216,255,138]]:[[226,85,62],[244,130,50],[255,210,120]],z=Z;
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){const d=Math.hypot(x-rPx,y-rPx);if(d>rPx+.5)continue;const e=rPx-d,h=hash(x,y),bz=BAYER[(x&7)+(y&7)*8];
-    b[y*S+x]=e<Math.max(1,z*.6)?pk(A[1][0],A[1][1],A[1][2],235):e<z*3.2?pk(A[1][0],A[1][1],A[1][2],bz<(1-e/(z*3.2))*64?100:40):(h&127)===0?pk(A[2][0],A[2][1],A[2][2],130):pk(A[0][0],A[0][1],A[0][2],bz<20?46:34);}
+    b[y*S+x]=e<Math.max(1,z*.6)?pk(A[1][0],A[1][1],A[1][2],kind?235:150):e<z*3.2?pk(A[1][0],A[1][1],A[1][2],bz<(1-e/(z*3.2))*64?(kind?100:70):40):(h&127)===0?pk(A[2][0],A[2][1],A[2][2],130):pk(A[0][0],A[0][1],A[0][2],bz<20?46:34);}
   c=cvFrom(b,S,S);poolC.set(key,c);return c;}
 /* scythe sweep of a given reach, painted already turned to one of 32 headings and cropped to the arc */
 function swipeFor(rPx,ai){const key=rPx*32+ai;let c=swipeC.get(key);if(c)return c;if(swipeC.size>10)swipeC.clear();
@@ -604,12 +619,12 @@ function mkBolt(v,hPx){const r=seeded(v*91+5),z=Z,wPx=Math.round(13*z),c=documen
   const pts=[[wPx/2,hPx]];let x=wPx/2,y=hPx;while(y>0){y-=(5+r()*6)*z;x=clamp(x+(r()-.5)*8*z,2.5*z,wPx-2.5*z);pts.push([Math.round(x),Math.round(y)]);}
   const seg=(a,b2,t,col)=>{g.fillStyle=col;const n=Math.max(1,Math.abs(b2[1]-a[1]));for(let q=0;q<=n;q++){const xx=Math.round(a[0]+(b2[0]-a[0])*q/n);g.fillRect(xx-(t>>1),Math.round(a[1]+(b2[1]-a[1])*q/n),t,1);}};
   const t0=Math.max(3,Math.round(z*1.7)),t1=Math.max(1,Math.round(z*.6));
-  for(let p=0;p<3;p++)for(let i=0;i<pts.length-1;i++){if(p===0)seg(pts[i],pts[i+1],t0+2*Math.round(z),'rgba(60,150,200,.35)');else if(p===1)seg(pts[i],pts[i+1],t0,'#7fd6e8');else seg(pts[i],pts[i+1],t1,'#ffffff');
+  for(let p=0;p<3;p++)for(let i=0;i<pts.length-1;i++){if(p===0)continue;else if(p===1)seg(pts[i],pts[i+1],t0,'#7fd6e8');else seg(pts[i],pts[i+1],t1,'#ffffff');
     if(p===1&&i%4===2){const q=pts[i],e=[clamp(q[0]+(r()<.5?-1:1)*(3+r()*3)*z,z,wPx-z),q[1]+(3+r()*4)*z];seg(q,e,Math.max(1,t1),'#7fd6e8');}}
   return c;}
 function mkFog(v){const w=Math.round(220*Z),h=Math.round(80*Z),b=new Uint32Array(w*h),r=seeded(v*57+3),m=[];for(let i=0;i<7;i++)m.push([w*(.15+.7*r()),h*(.3+.4*r()),h*(.16+.14*r())]);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let f=0;for(const q of m){const dx=(x-q[0])*.45,dy=y-q[1];f+=q[2]*q[2]/(dx*dx+dy*dy+1);}
-    f*=Math.min(1,Math.min(x,w-x)/(w*.2))*Math.min(1,Math.min(y,h-y)/(h*.3));const lv=clamp((f-.9)*1.6+(BAYER[(x&7)+(y&7)*8]/64-.5),0,3.99)|0;if(lv)b[y*w+x]=pk(150,196,186,lv*8);}
+    f*=Math.min(1,Math.min(x,w-x)/(w*.2))*Math.min(1,Math.min(y,h-y)/(h*.3));const lv=clamp((f-.9)*1.6+(BAYER[(x&7)+(y&7)*8]/64-.5),0,3.99)|0;if(lv)b[y*w+x]=pk(150,196,186,lv*4);}
   return cvFrom(b,w,h);}
 /* damage numbers: a 5x7 pixel font, doubled with edge smoothing at the denser settings */
 const GLY={'0':'01110100011001110101110011000101110','1':'00100011000010000100001000010001110','2':'01110100010000100010001000100011111','3':'11110000010000101110000010000111110','4':'00010001100101010010111110001000010','5':'11111100001111000001000011000101110','6':'00110010001000011110100011000101110','7':'11111000010001000100010000100001000','8':'01110100011000101110100011000101110','9':'01110100011000101111000010001001100',
@@ -633,7 +648,7 @@ function buildWorldArt(){
   TS=Math.round(TU*Z);TBUF=[];for(let v=0;v<6;v++)TBUF.push(mkGround(v,0));for(let v=0;v<2;v++)TBUF.push(mkGround(v,1));for(let v=0;v<3;v++)TBUF.push(mkGround(v,2));for(let v=0;v<2;v++)TBUF.push(mkWater(v));for(let v=2;v<5;v++)TBUF.push(mkGround(v,1));
   TILES=TBUF.map(b=>cvFrom(b,TS,TS));shoreCache=new Map();PATCH=[0,1,2,3].map(mkPatch);
   shadowC=new Map();poolC=new Map();swipeC=new Map();
-  GLOW={lamp:glowCv(Math.round(58*Z),[255,176,84],46,1.5),gold:glowCv(Math.round(27*Z),[255,200,80],100,1.2),red:glowCv(Math.round(30*Z),[255,60,40],100,1.3),bug:glowCv(Math.round(5*Z),[216,240,106],120,1.2)};
+  GLOW={lamp:glowCv(Math.round(58*Z),[255,176,84],46,1.5),gold:glowCv(1,[0,0,0],0,1),red:glowCv(Math.round(26*Z),[255,60,40],70,1.3),bug:glowCv(Math.round(5*Z),[216,240,106],120,1.2)};
   FOG=[mkFog(0),mkFog(1)];mkFont();BOLTS=[];groundKey='';
 }
 
@@ -705,7 +720,7 @@ function poofDraw(){for(let i=0;i<tN;i++)ds(SP.poof[Math.min(3,tT[i]/.06|0)],tX[
 /* fireflies and drifting motes: positions come from a hash of the world cell, so they cost no state */
 function ambient(vx0,vy0,vx1,vy1,T,fxv){
   const t=REDUCED?0:T,cs=72;ctx.globalCompositeOperation='lighter';const gl=GLOW.bug,gr=gl.width>>1,s=Math.max(1,Math.round(Z*.6));
-  for(let cy=Math.floor(vy0/cs);cy<=Math.floor(vy1/cs);cy++)for(let cx=Math.floor(vx0/cs);cx<=Math.floor(vx1/cs);cx++){const h=hash(cx*3+11,cy*5-7);if(h%100>=45*fxv)continue;
+  for(let cy=Math.floor(vy0/cs);cy<=Math.floor(vy1/cs);cy++)for(let cx=Math.floor(vx0/cs);cx<=Math.floor(vx1/cs);cx++){const h=hash(cx*3+11,cy*5-7);if(h%100>=24*fxv)continue;
     const ph=(h>>>8)%628/100,b=REDUCED?.7:Math.sin(t*1.1+ph)*.5+.5;if(b<.25)continue;
     const x=Math.round((cx*cs+(h>>>4)%cs+Math.sin(t*.6+ph)*9)*Z),y=Math.round((cy*cs+(h>>>12)%cs+Math.cos(t*.45+ph*2)*6)*Z);
     ctx.globalAlpha=b;ctx.drawImage(gl,x-gr,y-gr);ctx.globalAlpha=1;ctx.fillStyle=b>.6?'#f4ffb0':'#b8d83a';ctx.fillRect(x-(s>>1),y-(s>>1),s,s);}
@@ -720,5 +735,8 @@ function shimmer(vx0,vy0,vx1,vy1,T){if(vx0>-B&&vx1<B&&vy0>-B&&vy1<B)return;const
   for(let ty=Math.floor(vy0/TU);ty<=Math.floor(vy1/TU);ty++)for(let tx=Math.floor(vx0/TU);tx<=Math.floor(vx1/TU);tx++){if(tx>=-35&&tx<35&&ty>=-35&&ty<35)continue;
     for(let k=0;k<3;k++){const h=hash(tx*5+k,ty*9-k),ph=(h>>>8)%628/100,b=Math.sin(t*1.4+ph);if(b<.35)continue;const x=tx*TU+(h>>>4)%28,y=ty*TU+(h>>>12)%30;
       if(Math.max(Math.abs(x),Math.abs(y))<B+3)continue;ctx.fillStyle=b>.8?'#9adcd0':'#2f6a70';ctx.fillRect(Math.round(x*Z),Math.round(y*Z),Math.round((2+(h&3))*Z),s);if(b>.8)ctx.fillRect(Math.round((x+1)*Z),Math.round(y*Z)+s,Math.round(2*Z),s);}}}
+/* hit flash: one or two white frames, and never again within a third of a second, so a foe under steady fire keeps
+   its own colours instead of turning into a white blob. th 0 is the blink of a wind-up and always shows. */
+function flashOn(e,T,th){if(!(e.flash>th))return false;if(th===0)return true;const d=T-(e.fT||-9);if(d<.045)return true;if(d>.32){e.fT=T;return true;}return false;}
 /* frame speed per enemy, used by enemyFrame() */
 for(const[k,v]of Object.entries({mud:6,gnat:16,husk:5,wisp:7,brute:5,skit:14,toad:4,bloat:6,eel:9,brood:4,frog:4,gazer:5,maw:5}))SP[k].fps=v;
