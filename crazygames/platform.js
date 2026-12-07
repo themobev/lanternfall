@@ -50,3 +50,4 @@ const PLATFORM=(()=>{
     async user(){if(!live)return null;try{return await sdk.user.getUser();}catch(e){return null;}}
   };
 })();
+window.PLATFORM=PLATFORM;

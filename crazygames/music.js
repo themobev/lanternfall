@@ -44,3 +44,4 @@ const MUSIC=(()=>{
     get mode(){return want;}
   };
 })();
+window.MUSIC=MUSIC;

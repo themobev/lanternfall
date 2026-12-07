@@ -16,10 +16,10 @@ function save(){try{const v=JSON.stringify(META);if(window.PLATFORM)PLATFORM.set
 
 /* ---------- definitions ---------- */
 const HEROES=[
-  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage',might:1.15,spr:heroSpr('#b8552f','#8a3a1e',0,{h:'#6a4a2a'})},
-  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health',hp:40,spr:heroSpr('#4f7d46','#36592f',1,{h:'#d8b860',s:'#c4d2cc'})},
-  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed',spd:1.12,spr:heroSpr('#6a5fb5','#463f80',2,{m:'#efe8ff'})},
-  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks',cd:.88,spr:heroSpr('#3f8fa8','#2a6478',3,{h:'#2a3566'})},
+  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage · Overflame',might:1.15,spr:heroSpr('#b8552f','#8a3a1e',0,{h:'#6a4a2a'})},
+  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health · Reap',hp:40,spr:heroSpr('#4f7d46','#36592f',1,{h:'#d8b860',s:'#c4d2cc'})},
+  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed · Moth Veil',spd:1.12,spr:heroSpr('#6a5fb5','#463f80',2,{m:'#efe8ff'})},
+  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks · Tempest',cd:.88,spr:heroSpr('#3f8fa8','#2a6478',3,{h:'#2a3566'})},
 ];
 const big=v=>v>=1000?fmt(v):v>=20?''+Math.round(v):v.toFixed(1);
 const WG=1.03,wd=(b,L)=>b*(1+.2*(L-1))*Math.pow(WG,L-1);
@@ -128,6 +128,7 @@ function recalc(){
   p.goldMul=(1+.15*lv('greed'))*Math.pow(1.15,p.dread);
   p.amount=lv('volley');
   if(window.LFC)LFC.recalc(p);
+  if(window.ABIL)ABIL.recalc(p);
 }
 const need=l=>Math.max(1,Math.floor((5+l*4+Math.pow(l,1.9)*.5)*.85));
 const viewR=()=>Math.hypot(W,H)/2;
@@ -338,6 +339,7 @@ function update(dt){
   if(state!=='play')return;
   weapons(dt);projectiles(dt);pickups(dt);landmarks();if(state!=='play')return;
   if(window.LFC){LFC.update(dt);if(state!=='play')return;}
+  if(window.ABIL)ABIL.update(dt);
   for(const f of G.fx){f.life-=dt;if(f.life<=0)f.dead=true;}
   for(const q of G.pt){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=120*dt;q.life-=dt;if(q.life<=0)q.dead=true;}
   for(const n of G.dn){n.y-=22*dt;n.life-=dt;if(n.life<=0)n.dead=true;}
@@ -627,7 +629,7 @@ $('rerollbtn').addEventListener('click',()=>{if(state!=='levelup'||G.rerolls<=0)
 function dealtList(el){
   el.textContent='';const rows=Object.entries(G.dealt).sort((a,b)=>b[1]-a[1]),mx=rows.length?rows[0][1]:1;
   if(!rows.length){el.textContent='Nothing yet.';return;}
-  for(const[k,v]of rows){const a=document.createElement('span');a.textContent=k==='bomb'?'Bomb':WEAPONS[k].name;const bar=document.createElement('i');bar.style.width=Math.max(2,v/mx*100)+'%';const c=document.createElement('span');c.textContent=fmt(v);el.append(a,bar,c);}
+  for(const[k,v]of rows){const a=document.createElement('span');a.textContent=k==='bomb'?'Bomb':(WEAPONS[k]||{name:k}).name;const bar=document.createElement('i');bar.style.width=Math.max(2,v/mx*100)+'%';const c=document.createElement('span');c.textContent=fmt(v);el.append(a,bar,c);}
 }
 function buildList(el){
   el.textContent='';const row=(n,l,v)=>{const a=document.createElement('span'),b=document.createElement('b'),c=document.createElement('i');a.textContent=n;b.textContent='Lv '+l;c.textContent=v;el.append(a,b,c);};
