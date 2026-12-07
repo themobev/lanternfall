@@ -72,7 +72,7 @@ const MERCH={
 };
 for(const k in MERCH)MERCH[k].spr=merchSpr(MERCH[k].col[0],MERCH[k].col[1]);
 const dreadFx=d=>d?'Enemies '+xs(Math.pow(1.2,d))+' health, '+xs(Math.pow(1.1,d))+' damage, '+xs(Math.pow(1.08,d))+' numbers. You find '+xs(Math.pow(1.15,d))+' gold and '+xs(Math.pow(1.07,d))+' experience.':'The marsh as intended. Each level multiplies enemy strength and your rewards.';
-let HA=.22,HB=.019,GD=1.1,WK=.16;
+let HA=.26,HB=.03,GD=1.1,WK=.16;
 /* the wall: past minute 8 everything ramps far faster than any build should; elites and bosses take it in full */
 const wall=m=>Math.exp(Math.min(600,WK*Math.pow(Math.max(0,m-8),2)));
 const ET={
@@ -159,6 +159,7 @@ function drop(k,x,y,v){x=clamp(x,-B+8,B-8);y=clamp(y,-B+8,B-8);G.pk.push({k:k,x:
 function kill(e){
   e.dead=true;G.kills++;sfx('kill');puff(e.x,e.y,'#d4e3cf',e.elite||e.boss?14:4);
   if(window.LFC)LFC.onKill(e);
+  if(e.boss&&!G.flood){G.flood=5;G.floodT=G.t+1.5;toast('The marsh boils over');sfx('boss');}
   if(G.gemCount>260){for(let i=0;i<8;i++){const g=G.pk[R()*G.pk.length|0];if(g&&g.k==='gem'&&!g.dead){g.v+=e.xp;break;}}}
   else{drop('gem',e.x,e.y,e.xp);G.gemCount++;}
   if(e.boss){const cv_=10*(1+.25*G.t/60);for(let i=0;i<10;i++)drop('coin',e.x+rnd(-20,20),e.y+rnd(-20,20),cv_);sfx('boom');G.freeze=.18;G.shake=.4;G.fx.push({k:'ring',x:e.x,y:e.y,r:70,life:.5,max:.5,col:'#fff3c4'});
@@ -191,6 +192,8 @@ function ringPos(){const a=R()*TAU,r=viewR()+24;return[G.p.x+Math.cos(a)*r,G.p.y
 function pickType(){const m=G.t/60;let tot=0;const c=[];for(const k in ET){const d=ET[k];if(m>=d.from&&d.w){const w=d.w*Math.min(1,.25+(m-d.from)/2);tot+=w;c.push([k,w]);}}
   let r=R()*tot;for(const[k,w]of c){r-=w;if(r<=0)return k;}return'mud';}
 function spawner(dt){
+  if(G.flood>0&&G.t>=G.floodT){ // after the first boss falls: five rings of weak, gem-rich enemies
+    G.flood--;G.floodT=G.t+2.5;const n=48,a0=R()*TAU,r=viewR()+12+G.flood*6;for(let i=0;i<n;i++){const e=mkEnemy(R()<.5?'mud':'gnat',G.p.x+Math.cos(a0+i/n*TAU)*r,G.p.y+Math.sin(a0+i/n*TAU)*r);e.hp*=.4;e.mhp=e.hp;e.xp*=3;}if(!G.flood)G.flood=-1;}
   const m=G.t/60,rate=Math.min(110,(1.6+m*2.2+.06*m*m)*1.1*Math.pow(1.08,G.p.dread||0)),cap=Math.min(650,70+m*30);
   G.spawnAcc+=dt*rate;
   while(G.spawnAcc>=1){G.spawnAcc-=1;if(G.en.length<cap){const[x,y]=ringPos(),ty=pickType();if(!G.met[ty]){G.met[ty]=1;if(INTRO[ty])toast(INTRO[ty]);}mkEnemy(ty,x,y);}}
@@ -560,12 +563,12 @@ function openShop(l){
   if(FAST)return;
   if(!l.stock||(G.t>=l.restock&&!MERCH[l.kind].once)){l.stock=rollStock(l);l.restock=G.t+120;}
   shopLm=l;state='shop';for(const k in keys)keys[k]=false;joy.on=false;joy.x=joy.y=0;
-  $('shoptitle').textContent=MERCH[l.kind].name;$('shopsub').textContent=MERCH[l.kind].line+(MERCH[l.kind].once?' One stock only.':' New stock every two minutes.');
+  $('shoptitle').textContent=MERCH[l.kind].name;$('shopsub').textContent=MERCH[l.kind].line+' You may buy one thing.'+(MERCH[l.kind].once?' One stock only.':' New stock every two minutes.');
   renderShop();$('merchant').classList.remove('hidden');
 }
 function renderShop(){const el=$('shopcards');el.textContent='';shopLm.stock.forEach((c,i)=>el.append(cardEl(c,i,'shop')));$('shopgold').textContent=fmt(Math.floor(G.gold));}
 function buy(i){
-  const c=shopLm&&shopLm.stock[i];if(state!=='shop'||!c||c.sold||G.gold<c.price)return;
+  const c=shopLm&&shopLm.stock[i];if(state!=='shop'||!c||c.sold||G.gold<c.price||shopLm.stock.some(x=>x.sold))return;
   if(c.t==='w'&&!G.wp.find(w=>w.id===c.id)&&G.wp.length>=6)return;
   G.gold-=c.price;c.sold=true;sfx('coin');
   if(c.t==='i'){G.p.hp=Math.min(G.p.mhp,G.p.hp+G.p.mhp*.5);}else applyCard(c);
@@ -602,8 +605,8 @@ function cardEl(c,i,mode){
     else{const now=show(cur),g=gainStr(now,aft);st.textContent='Now: '+now+'\nAfter: '+aft+(g?'\nGain: '+g:'');}
     b.append(st);}
   if(shop){const pr=document.createElement('div');pr.className='price';const full=isW&&cur===0&&G.wp.length>=6;
-    pr.textContent=c.sold?'Sold':full?'No free weapon slot':c.price+' gold';if(isI)pr.style.marginTop='auto';b.append(pr);
-    if(c.sold||full||G.gold<c.price)b.disabled=true;else b.addEventListener('click',()=>buy(i));}
+    const taken=!c.sold&&shopLm&&shopLm.stock.some(x=>x.sold);pr.textContent=c.sold?'Sold':taken?'One purchase per stock':full?'No free weapon slot':c.price+' gold';if(isI)pr.style.marginTop='auto';b.append(pr);
+    if(c.sold||taken||full||G.gold<c.price)b.disabled=true;else b.addEventListener('click',()=>buy(i));}
   else if(locked)b.disabled=true;else b.addEventListener('click',()=>choose(i));
   return b;
 }
