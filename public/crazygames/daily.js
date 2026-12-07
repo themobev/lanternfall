@@ -11,7 +11,7 @@
 window.LFD=(function(){
 const MODS={
   gems:{n:'Heavy gems',d:'Gems give 40% more experience. Foes move 12% faster.'},
-  bare:{n:'Empty roads',d:'No merchants set up anywhere.'},
+  bare:{n:'Empty roads',d:'No roadside merchants. Only the Bone Broker comes, after a boss.'},
   pack:{n:'Light pack',d:'One weapon slot fewer. A relic is offered at 1:00 and at 3:00.'},
   moon:{n:'Moonless',d:'The night is darker beyond the lantern.'},
   swarm:{n:'Restless marsh',d:'Swarms come twice as often. Gold is worth 50% more.'},
@@ -90,7 +90,7 @@ function moon(on){
   return pool;};}
 {const up=update;update=function(dt){up.apply(this,arguments);if(!G||!G.dy||state!=='play')return;const d=G.dy;
   if(has('swarm')&&G.nextSwarm!==d.sw){G.nextSwarm-=37;d.sw=G.nextSwarm;}
-  if(has('bare'))for(let i=G.lm.length-1;i>=0;i--)if(G.lm[i].k==='merchant')G.lm.splice(i,1);
+  if(has('bare'))for(let i=G.lm.length-1;i>=0;i--)if(G.lm[i].k==='merchant'&&G.lm[i].kind!=='broker')G.lm.splice(i,1);
   if(has('pack')&&G.c&&Array.isArray(G.c.rq)){d.rl=d.rl|0;if((d.rl===0&&G.t>=60)||(d.rl===1&&G.t>=180)){d.rl++;G.c.rq.push({n:3,why:'A relic for the road',tx:'',pid:''});}}
 };}
 /* a daily run keeps its own record: it does not replace the normal best run */
