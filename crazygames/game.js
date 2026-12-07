@@ -16,10 +16,10 @@ function save(){try{const v=JSON.stringify(META);if(window.PLATFORM)PLATFORM.set
 
 /* ---------- definitions ---------- */
 const HEROES=[
-  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage · Overflame',might:1.15,spr:heroSpr('#b8552f','#8a3a1e',0,{h:'#6a4a2a'})},
-  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health · Reap',hp:40,spr:heroSpr('#4f7d46','#36592f',1,{h:'#d8b860',s:'#c4d2cc'})},
-  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed · Moth Veil',spd:1.12,spr:heroSpr('#6a5fb5','#463f80',2,{m:'#efe8ff'})},
-  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks · Tempest',cd:.88,spr:heroSpr('#3f8fa8','#2a6478',3,{h:'#2a3566'})},
+  {name:'Wick',role:'Lampwright',w:'bolt',perk:'+15% damage, and 5% more every 5 levels',might:1.15,grow:'damage',spr:heroSpr('#b8552f','#8a3a1e',0,{h:'#6a4a2a'})},
+  {name:'Bryn',role:'Reedcutter',w:'scythe',perk:'+40 health, and 25 more every 5 levels',hp:40,grow:'health',spr:heroSpr('#4f7d46','#36592f',1,{h:'#d8b860',s:'#c4d2cc'})},
+  {name:'Oda',role:'Mothkeeper',w:'halo',perk:'+12% speed, and every 5 levels 2% more speed and 8% more pickup range',spd:1.12,grow:'speed',spr:heroSpr('#6a5fb5','#463f80',2,{m:'#efe8ff'})},
+  {name:'Sel',role:'Stormcaller',w:'storm',perk:'12% faster attacks, and 3% faster again every 5 levels',cd:.88,grow:'tempo',spr:heroSpr('#3f8fa8','#2a6478',3,{h:'#2a3566'})},
 ];
 const big=v=>v>=1000?fmt(v):v>=20?''+Math.round(v):v.toFixed(1);
 const WG=1.03,wd=(b,L)=>b*(1+.2*(L-1))*Math.pow(WG,L-1);
@@ -113,14 +113,14 @@ function placeLandmarks(){
 }
 const lv=id=>G.pas[id]|0;
 function recalc(){
-  const p=G.p,h=HEROES[G.hero];
-  p.might=Math.pow(1.06,lv('might'))*(h.might||1);p.rot=Math.pow(1.05,lv('rot'));
-  p.cdMul=1/Math.pow(1.045,lv('haste'))*(h.cd||1);
+  const p=G.p,h=HEROES[G.hero],hr=p.lv/5|0; // hr: the bearer's own gift grows a step every 5 levels
+  p.might=Math.pow(1.06,lv('might'))*((h.might||1)+(h.grow==='damage'?.05*hr:0));p.rot=Math.pow(1.05,lv('rot'));
+  p.cdMul=1/Math.pow(1.045,lv('haste'))*(h.cd||1)*(h.grow==='tempo'?Math.pow(.97,hr):1);
   p.area=1+.08*lv('reach');
-  const mh=Math.round((100+(h.hp||0))*Math.pow(1.12,lv('vigor')));if(mh>p.mhp)p.hp+=mh-p.mhp;p.mhp=mh;
+  const mh=Math.round((100+(h.hp||0)+(h.grow==='health'?25*hr:0))*Math.pow(1.12,lv('vigor')));if(mh>p.mhp)p.hp+=mh-p.mhp;p.mhp=mh;
   p.regen=p.mhp*.004*lv('mend');
-  p.spd=62*(1+.3*Math.log(1+.25*lv('stride')))*(h.spd||1);
-  p.pick=38*(1+.25*lv('lure'));
+  p.spd=62*(1+.3*Math.log(1+.25*lv('stride')))*((h.spd||1)+(h.grow==='speed'?.02*Math.min(hr,24):0));
+  p.pick=38*(1+.25*lv('lure'))*(h.grow==='speed'?1+.08*hr:1);
   p.armor=Math.pow(.93,lv('plate'));
   p.crit=Math.min(1,.05+.05*lv('keen'));p.critMul=2*Math.pow(1.08,lv('barb'));
   p.dread=G.dread+lv('candle');
@@ -128,7 +128,7 @@ function recalc(){
   p.goldMul=(1+.15*lv('greed'))*Math.pow(1.15,p.dread);
   p.amount=lv('volley');
   if(window.LFC)LFC.recalc(p);
-  if(window.ABIL)ABIL.recalc(p);
+  if(G.hr===undefined)G.hr=hr;else if(hr>G.hr){G.hr=hr;toast(h.name+' grows stronger: '+(h.grow==='damage'?'+'+Math.round(((h.might||1)+.05*hr-1)*100)+'% damage':h.grow==='health'?'+'+(40+25*hr)+' health':h.grow==='speed'?'+'+Math.round((.12+.02*Math.min(hr,24))*100)+'% speed, +'+8*hr+'% pickup range':Math.round((1/(.88*Math.pow(.97,hr))-1)*100)+'% faster attacks'));}
 }
 const need=l=>Math.max(1,Math.floor((5+l*4+Math.pow(l,1.9)*.5)*.85));
 const viewR=()=>Math.hypot(W,H)/2;
@@ -339,7 +339,6 @@ function update(dt){
   if(state!=='play')return;
   weapons(dt);projectiles(dt);pickups(dt);landmarks();if(state!=='play')return;
   if(window.LFC){LFC.update(dt);if(state!=='play')return;}
-  if(window.ABIL)ABIL.update(dt);
   for(const f of G.fx){f.life-=dt;if(f.life<=0)f.dead=true;}
   for(const q of G.pt){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=120*dt;q.life-=dt;if(q.life<=0)q.dead=true;}
   for(const n of G.dn){n.y-=22*dt;n.life-=dt;if(n.life<=0)n.dead=true;}
