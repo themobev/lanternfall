@@ -45,8 +45,8 @@ function today(){
   p.append(el('p','dim','The daily run for '+LFD.dayName(day)+'. Everyone gets the same bearer, map and modifiers today. A new one starts at midnight UTC.'));
   const who=el('div','dhero');const im=el('img','px');im.alt='';im.src=url(h.spr[0]);const tx=el('div');tx.append(el('b','',h.name+' the '+h.role),el('small','','Dread 0. Nothing is left behind.'));who.append(im,tx);p.append(who);
   const ml=el('div','dmods');for(const id of d.mods){const m=LFD.MODS[id],r=el('div');r.append(el('b','',m.n),el('span','',m.d));ml.append(r);}p.append(ml);
-  const st=el('div','stats');for(const[l,v]of[['Best today',b?clock(b.t):'-'],['Level',b?b.lv:'-'],['Days in a row',s],['Longest run of days',(META.dys&&META.dys.top)|0]]){const x=el('div');x.append(el('b','',v),el('span','',l));st.append(x);}
-  p.append(st);
+  const top=(META.dys&&META.dys.top)|0;
+  p.append(el('p','drec',(b?'Your best today: '+clock(b.t)+', level '+b.lv+'.':'Not played yet today.')+'  '+(s?s+(s===1?' day':' days')+' in a row'+(top>s?' (longest '+top+').':'.'):top?'No days in a row right now (longest '+top+').':'')));
 }
 function hint(){
   const p=panel.querySelector('.chint');if(!p||!window.LFS)return;const k=LFS.keys(),L=LFS.label;

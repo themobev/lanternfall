@@ -46,7 +46,7 @@ function apply(){
    and the cached tints are dropped so sprites repaint with the same painters.
    Danger markings: the warning reds (and the green poison target) are swapped for one magenta wherever they are
    painted on the play canvas, through a fillStyle remap on that one context. */
-const TIER0=TIER.map(t=>t&&t.slice()),TIERCA=[null,[200,188,1.1,1.16],[52,40,1.3,1.24],[276,300,1.05,.68]];
+const TIER0=TIER.map(t=>t&&t.slice()),TIERCA=[null,[200,188,1.1,1.16],[48,40,1.6,1.06],[276,300,1.05,.68]];
 const CA=new Map([['#ff6a55','#f45cff'],['rgba(255,106,85,.85)','rgba(244,92,255,.85)'],['rgba(255,106,85,.9)','rgba(244,92,255,.9)'],['#e2553e','#c94fe6'],['#ff8a70','#f2a6ff'],['#7ac83a','#f45cff'],['#d8ff8a','#fbc8ff']]);
 const FS=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'fillStyle');
 let caOn=null;

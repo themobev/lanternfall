@@ -240,7 +240,8 @@ button.daily small{font-size:16px;color:var(--dim);white-space:nowrap;overflow:h
 .lb .n b{font-weight:400;color:var(--fog)}
 .lb .n i{font-style:normal;color:var(--glow);overflow:hidden;text-overflow:ellipsis}
 .lb .d{color:var(--ember);text-align:right}
-.lb.daily .d{color:var(--dim)}
+.lb.daily{grid-template-columns:auto auto auto auto minmax(0,1fr)}
+.lb.daily .d{color:var(--dim);text-align:left}
 .dhero{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:center;margin:8px 0}
 .dhero img{width:40px;height:40px}
 .dhero b{font-family:var(--display);font-weight:500;display:block}
@@ -249,6 +250,7 @@ button.daily small{font-size:16px;color:var(--dim);white-space:nowrap;overflow:h
 .dmods div{background:var(--night);border:2px solid var(--bog2);padding:4px 8px}
 .dmods b{font-family:var(--display);font-weight:500;color:var(--amber);margin-right:8px}
 .dmods span{color:var(--fog);font-size:18px}
+.drec{color:var(--amber);font-size:18px;max-width:none}
 /* feats */
 #feats .panel,#settings .panel{max-width:860px}
 .flooks{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
@@ -294,4 +296,6 @@ button.daily small{font-size:16px;color:var(--dim);white-space:nowrap;overflow:h
   .chint{display:none}
   #feats .row,#settings .row{bottom:-10px;margin:6px -12px -10px;padding:6px 12px 8px}
   .scols{margin-top:4px;gap:16px}.stog{margin:5px 0;padding:3px 8px}
+  .skeys{gap:2px 12px}.skey{padding:0 10px;box-shadow:0 2px 0 #060b0a}.smsg{margin:4px 0 0}
+  .dhero{margin:4px 0}.dmods div{padding:2px 8px}
 }

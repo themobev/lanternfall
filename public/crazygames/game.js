@@ -764,7 +764,7 @@ async function lbRender(){
   const cell=(c,v)=>{const sp=document.createElement('span');sp.className=c;sp.textContent=v;el.append(sp);return sp;};
   rows.forEach((r,i)=>{const hi=lbNum(r.h,HEROES.length-1),h=HEROES[hi]||HEROES[0],ti=window.LFF?LFF.titleName(r.ti):'',dr=lbNum(r.d,999);
     cell('r',daily?lbDay(r.dy):(i+1)+'.');
-    const n=cell('n','');{const im=document.createElement('img');im.className='px';im.alt='';im.src=url(h.spr[0]);const b=document.createElement('b');b.textContent=h.name;n.append(im,b);if(ti){const s=document.createElement('i');s.textContent=ti;n.append(s);}n.title=h.name+' the '+h.role+(ti?', '+ti:'');}
+    const n=cell('n','');{const im=document.createElement('img');im.className='px';im.alt='';im.src=url((h.spr0||h.spr)[0]);const b=document.createElement('b');b.textContent=h.name;n.append(im,b);if(ti){const s=document.createElement('i');s.textContent=ti;n.append(s);}n.title=h.name+' the '+h.role+(ti?', '+ti:'');}
     cell('t',lbClock(lbNum(r.t,864000)));cell('x','level '+lbNum(r.lv,1e6));
     const dc=cell('d',dr?'Dread '+dr:'');if(daily&&window.LFD){dc.textContent=LFD.modNames(r.md)+(dr?'  Dread '+dr:'');dc.title=LFD.modText(r.md);}});
   $('lbnote').textContent=daily?(rows.length?'Your best daily run of each day on this device, newest first.':'No daily runs yet. Each day you play is listed here.')
