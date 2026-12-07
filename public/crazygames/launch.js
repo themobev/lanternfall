@@ -41,43 +41,4 @@
   }
   for(const id of['againbtn','campbtn']){const b=document.getElementById(id);if(b)b.addEventListener('click',between,true);}
 
-  /* second wind: on the game-over screen, only where ads run, once per run. A rewarded ad that plays to the end
-     brings the bearer back at half health with two seconds of safety and the nearest foes thrown back. */
-  const wcss=document.createElement('style');wcss.textContent=`
-#windbtn{display:inline-flex;align-items:center;gap:8px}
-#windbtn i{position:relative;width:22px;height:15px;border:2px solid currentColor;border-radius:3px;flex:none}
-#windbtn i::after{content:'';position:absolute;left:6px;top:2px;border-style:solid;border-width:4.5px 0 4.5px 7px;border-color:transparent transparent transparent currentColor}`;
-  document.head.append(wcss);
-  const wind=document.createElement('button');wind.type='button';wind.id='windbtn';wind.className='hidden';
-  const windLbl=t=>{wind.textContent='';wind.append(document.createElement('i'),document.createTextNode(t));};
-  {const ag=document.getElementById('againbtn');if(ag)ag.before(wind);}
-  let windRun=null;
-  function windCheck(){
-    const can=PLATFORM.live&&state==='over'&&typeof G!=='undefined'&&G&&G.p.hp<=0&&!G.wind&&!FAST;
-    if(can&&windRun!==G){windRun=G;wind.disabled=false;windLbl('Second wind: watch an ad to revive');}
-    wind.classList.toggle('hidden',!can);
-  }
-  setInterval(windCheck,150);
-  wind.addEventListener('click',()=>{
-    if(adBusy||state!=='over'||!G||G.wind||!PLATFORM.live)return;const run=G;adBusy=true;wind.disabled=true;windLbl('Loading the ad...');
-    PLATFORM.ad('rewarded',{pause(){window.PMUTE=true;},resume(){window.PMUTE=PLATFORM.muted;}}).then(ok=>{
-      adBusy=false;window.PMUTE=PLATFORM.muted;
-      if(ok&&state==='over'&&G===run&&!run.wind)revive();else{windLbl('No ad available right now, so no revive');wind.disabled=true;}
-    });
-  });
-  function revive(){
-    const p=G.p,t=G.t|0;G.wind=1;
-    // the death was already written down; take it back so this run is recorded once, when it really ends
-    if(META.runs[0]&&META.runs[0].t===t&&META.runs[0].l===p.lv)META.runs.shift();
-    if(Array.isArray(META.board)){const i=META.board.findIndex(r=>r.t===t&&r.lv===p.lv&&r.k===G.kills);if(i>=0)META.board.splice(i,1);}
-    save();
-    p.hp=Math.round(p.mhp*.5);p.inv=2;
-    for(const e of G.en){if(e.dead)continue;const dx=e.x-p.x,dy=e.y-p.y,q=dx*dx+dy*dy;if(q<150*150){const l=Math.sqrt(q)||1,f=e.boss?220:420;e.kx+=dx/l*f;e.ky+=dy/l*f;}}
-    for(const b of G.eb)if(Math.hypot(b.x-p.x,b.y-p.y)<160)b.dead=true;
-    if(G.c){for(const o of G.c.ob)if(o.k==='shrine'&&o.st===1)G.c.curse=o;}   // the game-over screen lifted a shrine's curse; it is still running
-    G.fx.push({k:'ring',x:p.x,y:p.y,r:150,life:.5,max:.5,col:'#fff3c4'});G.shake=.3;
-    for(const k in hud)delete hud[k];
-    document.getElementById('over').classList.add('hidden');document.getElementById('hud').classList.remove('hidden');wind.classList.add('hidden');
-    state='play';lastT=0;toast('A second wind');
-  }
 })();

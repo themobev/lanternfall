@@ -224,13 +224,20 @@ function kill(e){
   if(e.elite){const ev=2*(1+.25*G.t/60);for(let i=0;i<5;i++)drop('coin',e.x+rnd(-10,10),e.y+rnd(-10,10),ev);G.fx.push({k:'ring',x:e.x,y:e.y,r:30,life:.3,max:.3,col:'#f4b740'});return;}
   const r=R();
   if(r<.05)drop('coin',e.x+4,e.y,1);
-  else if(r<.056)drop('heart',e.x,e.y);
-  else if(r<.056+(G.t<180?.003:.0025))drop('magnet',e.x,e.y); // magnets are 20% more common in the first three minutes
-  else if(r<.058+(G.t<180?.003:.0025))drop('bomb',e.x,e.y);
+  else if(r<.056)item('heart',e);
+  else if(r<.056+(G.t<180?.003:.0025))item('magnet',e); // magnets are 20% more common in the first three minutes
+  else if(r<.058+(G.t<180?.003:.0025))item('bomb',e);
+}
+/* hearts, magnets and bombs thin out after the third minute: kills come far faster late, so the chance per kill falls
+   and each kind also has a growing wait between drops. Late in a run an item is something to save, not to trip over. */
+function item(k,e){
+  const m=G.t/60;
+  if(m>3){if(R()>1/(1+(m-3)*.35))return;const dt_=G.dropT||(G.dropT={});if(G.t<(dt_[k]||0))return;dt_[k]=G.t+Math.min(k==='bomb'?45:25,(m-3)*(k==='bomb'?3:1.6));}
+  drop(k,e.x,e.y);
 }
 function hitPlayer(d){
   const p=G.p;if(p.inv>0)return;d=Math.max(1,Math.round(d*p.armor));if(window.__god)d=0;if(window.LFC)d=LFC.hit(d);p.hp-=d;p.inv=.5;G.shake=.2;sfx('hurt');num(p.x,p.y-14,d,2);
-  if(p.hp<=0){p.hp=0;gameOver();}
+  if(p.hp<=0){p.hp=0;die();}
 }
 
 /* ---------- spawning ---------- */
@@ -380,7 +387,7 @@ function pickups(dt){
       else if(g.k==='heart'){p.hp=Math.min(p.mhp,p.hp+p.mhp*.25);sfx('heart');puff(p.x,p.y,'#e2553e',8);}
       else if(g.k==='magnet'){for(const o of G.pk)if(o.k==='gem'||o.k==='coin')o.pull=true;sfx('pick');}
       else if(g.k==='bomb'){G.fx.push({k:'ring',x:p.x,y:p.y,r:viewR(),life:.4,max:.4,col:'#fff3c4'});G.shake=.3;sfx('boom');
-        for(const e of G.en)if(!e.dead&&Math.abs(e.x-p.x)<W/2+20&&Math.abs(e.y-p.y)<H/2+20){if(e.boss||e.elite){const d=Math.round(e.mhp*.15);e.hp-=d;e.flash=.1;G.dealt.bomb=(G.dealt.bomb||0)+d;if(e.hp<=0)kill(e);} /* a flat 15% of its health: no crits or relics on top, or a bomb ends any boss */else{G.dealt.bomb=(G.dealt.bomb||0)+Math.round(e.hp);kill(e);}}}
+        for(const e of G.en)if(!e.dead&&Math.abs(e.x-p.x)<W/2+20&&Math.abs(e.y-p.y)<H/2+20){if(e.boss||e.elite){e.bombs=(e.bombs||0)+1;const d=Math.round(e.mhp*.15/Math.pow(2,e.bombs-1)); /* each further bomb on the same foe does half the last */e.hp-=d;e.flash=.1;G.dealt.bomb=(G.dealt.bomb||0)+d;if(e.hp<=0)kill(e);} /* a flat 15% of its health: no crits or relics on top, or a bomb ends any boss */else{G.dealt.bomb=(G.dealt.bomb||0)+Math.round(e.hp);kill(e);}}}
     }
   }
   while(p.xp>=need(p.lv)){p.xp-=need(p.lv);p.lv++;G.pending++;}
@@ -701,6 +708,43 @@ function buildList(el){
 function syncSet(){const f=Math.round(META.fx*100),v=Math.round(META.vol*100);$('fxrange').value=f;$('fxout').textContent=f+'%';$('volrange').value=v;$('volout').textContent=v+'%';}
 function pause(){if(state!=='play')return;state='pause';syncSet();buildList($('pblist'));dealtList($('pbuild'));$('pause').classList.remove('hidden');}
 function resume(){if(state!=='pause')return;$('pause').classList.add('hidden');state='play';lastT=0;}
+/* death: the lantern gutters for a moment, then one chance to carry on (an ad on the portal), then the summary */
+function die(){
+  if(state!=='play')return;
+  if(FAST){gameOver();return;}
+  state='dying';G.dieAt=performance.now();G.shake=.5;sfx('bossdie');
+  G.fx.push({k:'ring',x:G.p.x,y:G.p.y,r:60,life:.6,max:.6,col:'#f4b740'});puff(G.p.x,G.p.y,'#f4b740',18);
+  for(const id of['bossbar','levelup','merchant'])$(id).classList.add('hidden');
+  $('dying').classList.remove('hidden');
+}
+function dying(){
+  const a=Math.min(1,(performance.now()-G.dieAt)/1700),r=Math.round(70*(1-a)*(1-a));
+  $('dying').style.background='radial-gradient(circle at 50% 50%,rgba(4,8,10,'+(.25*a).toFixed(2)+') '+r+'%,rgba(4,8,10,'+(.55+.45*a).toFixed(2)+') '+(r+14)+'%)';
+  if(a<1)return;
+  if(G.wind){endDeath();return;}
+  state='continue';G.contT=10;$('contnum').textContent='10';$('contmsg').textContent='';$('contyes').disabled=false;
+  $('contsub').textContent=HEROES[G.hero].name.split(' ')[0]+' fell at '+(G.t/60|0)+':'+String(G.t%60|0).padStart(2,'0')+', level '+G.p.lv+'. There is one breath of oil left.';
+  $('contyes').classList.toggle('ad',!!(window.PLATFORM&&PLATFORM.live));
+  $('continue').classList.remove('hidden');
+}
+function endDeath(){$('continue').classList.add('hidden');$('dying').classList.add('hidden');state='play';gameOver();}
+setInterval(()=>{if(state!=='continue'||G.contBusy)return;G.contT-=.25;$('contnum').textContent=Math.max(0,Math.ceil(G.contT));$('contbar').style.width=Math.max(0,G.contT*10)+'%';if(G.contT<=0)endDeath();},250);
+function contYes(){
+  if(state!=='continue'||G.contBusy)return;const run=G;
+  if(window.PLATFORM&&PLATFORM.live){
+    G.contBusy=true;$('contyes').disabled=true;$('contmsg').textContent='Loading...';
+    PLATFORM.ad('rewarded',{pause(){window.PMUTE=true;},resume(){window.PMUTE=PLATFORM.muted;}}).then(ok=>{
+      window.PMUTE=PLATFORM.muted;if(G!==run||state!=='continue')return;run.contBusy=false;
+      if(ok)revive();else{$('contmsg').textContent='No ad is available right now.';run.contT=Math.min(run.contT,4);}});
+  }else revive();
+}
+function revive(){
+  const p=G.p;G.wind=1;p.hp=Math.round(p.mhp*.5);p.inv=2.5;
+  for(const e of G.en){if(e.dead)continue;const dx=e.x-p.x,dy=e.y-p.y,q=dx*dx+dy*dy;if(q<150*150){const l=Math.sqrt(q)||1,f=e.boss?220:420;e.kx+=dx/l*f;e.ky+=dy/l*f;}}
+  for(const b of G.eb)if(Math.hypot(b.x-p.x,b.y-p.y)<160)b.dead=true;
+  G.fx.push({k:'ring',x:p.x,y:p.y,r:150,life:.5,max:.5,col:'#fff3c4'});G.shake=.3;sfx('level');
+  $('continue').classList.add('hidden');$('dying').classList.add('hidden');state='play';lastT=0;toast('The flame catches again');
+}
 function gameOver(){
   if(state==='over')return;state='over';save();
   if(window.LFC)LFC.over();
@@ -745,7 +789,7 @@ function renderTitle(){
 $('dreadminus').addEventListener('click',()=>{META.dread=Math.max(0,(META.dread|0)-1);save();newGame();renderTitle();});
 $('dreadplus').addEventListener('click',()=>{META.dread=(META.dread|0)+1;save();newGame();renderTitle();});
 $('leavebtn').addEventListener('click',closeShop);
-$('startbtn').addEventListener('click',start);$('againbtn').addEventListener('click',start);$('campbtn').addEventListener('click',toTitle);
+$('startbtn').addEventListener('click',start);$('againbtn').addEventListener('click',start);$('campbtn').addEventListener('click',toTitle);$('contyes').addEventListener('click',contYes);$('contno').addEventListener('click',()=>{if(state==='continue'&&!G.contBusy)endDeath();});
 $('resumebtn').addEventListener('click',resume);$('pausebtn').addEventListener('click',pause);
 $('quitbtn').addEventListener('click',()=>{$('pause').classList.add('hidden');gameOver();});
 $('fxrange').addEventListener('input',e=>{META.fx=e.target.value/100;save();syncSet();});
@@ -781,6 +825,7 @@ function frame(t){
   requestAnimationFrame(frame);
   const dt=lastT?Math.min(.05,(t-lastT)/1000):0;lastT=t;
   if(state==='play'&&dt>0){update(dt);}
+  else if(state==='dying')dying();
   else if(state==='title'){G.t+=dt;G.p.walk+=dt*4;G.p.x=Math.sin(G.t*.04)*250;}
   draw();if(state!=='title')drawHud();
 }
