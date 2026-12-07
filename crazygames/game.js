@@ -166,8 +166,8 @@ function kill(e){
   const r=R();
   if(r<.05)drop('coin',e.x+4,e.y,1);
   else if(r<.056)drop('heart',e.x,e.y);
-  else if(r<.0585)drop('magnet',e.x,e.y);
-  else if(r<.0605)drop('bomb',e.x,e.y);
+  else if(r<.056+(G.t<180?.003:.0025))drop('magnet',e.x,e.y); // magnets are 20% more common in the first three minutes
+  else if(r<.058+(G.t<180?.003:.0025))drop('bomb',e.x,e.y);
 }
 function hitPlayer(d){
   const p=G.p;if(p.inv>0)return;d=Math.max(1,Math.round(d*p.armor));if(window.__god)d=0;if(window.LFC)d=LFC.hit(d);p.hp-=d;p.inv=.5;G.shake=.2;sfx('hurt');num(p.x,p.y-14,d,2);
@@ -176,7 +176,7 @@ function hitPlayer(d){
 
 /* ---------- spawning ---------- */
 function mkEnemy(type,x,y,mods){
-  const d=ET[type],m=G.t/60,D=G.p.dread||0,W=wall(m),hpMul=1.3*Math.exp(HA*m+HB*m*m)*Math.pow(1.2,D)*Math.sqrt(W),tier=Math.min(m/4|0,3);
+  const d=ET[type],m=G.t/60,D=G.p.dread||0,W=wall(m),hpMul=1.3*Math.exp(HA*m+HB*m*m)*Math.pow(1.2,D)*Math.sqrt(W)*early(m,.65),tier=Math.min(m/4|0,3);
   const e={type:type,d:d,x:x,y:y,hp:d.hp*hpMul,spd:d.spd*Math.min(1.5,1+.012*m)*rnd(.9,1.1),dmg:d.dmg*Math.pow(1.1,D),r:d.r,xp:d.xp*(1+.08*m),
     flash:0,kx:0,ky:0,ph:R()*10,sc:1,fr:d.tiers[tier],elite:false,boss:false,dead:false,hT:-9,pT:-9,st:0,tm:rnd(1,3),dx:0,dy:0,air:0,dir:R()<.5?1:-1};
   if(mods)Object.assign(e,mods);
@@ -249,7 +249,9 @@ function projectiles(dt){
 /* ---------- enemies ---------- */
 const INTRO={gnat:'Gnats: fast and erratic',husk:'Husks: slow but tough',toad:'Toads: they lob poison pools',wisp:'Wisps: they keep back and shoot',bloat:'Bloats: they explode next to you',
   brute:'Brutes: heavy hitters',frog:'Frogs: they leap and slam',skit:'Skitters: they wind up and dash',eel:'Eels: they circle and fire spreads',brood:'Broods: they spawn gnats',gazer:'Gazers: watch for the aim line'};
-const dmgNow=()=>1.24*Math.pow(GD,G.t/60)*Math.pow(wall(G.t/60),.25);
+/* a gentle opening: enemies start at 65% health and 70% damage and reach full strength at minute 3 */
+function early(m,lo){return m>=3?1:lo+(1-lo)*m/3;}
+const dmgNow=()=>1.24*Math.pow(GD,G.t/60)*Math.pow(wall(G.t/60),.25)*early(G.t/60,.7);
 function enemies(dt){
   const p=G.p,m=G.t/60,dmgMul=dmgNow(),far=viewR()*1.7,born=[];
   for(const e of G.en){
